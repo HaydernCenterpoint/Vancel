@@ -1,29 +1,29 @@
 # `@clockwork/geo-sound` — Procedural Geometry Sound Engine
 
-A standalone, reusable TypeScript audio synthesis engine that generates physics-driven, musical, and tactile geometry sound effects **100% procedurally** (zero external audio files), built on **Three.js**, **Rapier.js**, **Tone.js**, **`@audio/synth-modal`**, **`collision-synth`**, **`ZzFX`**, and **Anime.js**.
+A standalone, reusable TypeScript audio synthesis engine that generates physics-driven, musical, and tactile geometry sound effects **100% procedurally** (zero external audio files), built on **Three.js**, **Rapier.js**, **Tone.js**, **`@audio/synth-modal`**, **`collision-synth`**, **`ZzFX`**, and **Anime.js v5**.
 
-**Thư viện âm thanh hình học thủ tục** (không cần file âm thanh ngoài), tích hợp cả chạy **Real-time trên trình duyệt (Tone.js 3D Spatial + Reverb + Compressor)** và **Offline Render 48 kHz WAV** cho sản xuất video.
+Designed for both **real-time browser playback** (Tone.js 3D spatial panner, reverb, compressor, and limiter) and **deterministic 48 kHz offline WAV rendering** for video production pipelines.
 
 ---
 
-## Features / Tính năng chính
+## Features
 
-- **Zero External Audio Files**: Synthesizes everything from physical modal banks (`@audio/synth-modal`), metallic harmonic falloff (`collision-synth`), retro/elastic oscillators (`ZzFX`), and Cytomic TPT state-variable noise filters.
+- **Zero External Audio Files**: Synthesizes everything from physical modal resonator banks (`src/physical/modal.ts`, `@audio/synth-modal`), metallic harmonic falloff (`collision-synth`), aerodynamic/noise exciters (`src/physical/aero.ts`, `excite.ts`), textured foley (`src/physical/foley.ts`), elastic/retro oscillators (`ZzFX`), and room reflections (`src/physical/room.ts`).
 - **8 Geometric Interactions**: `collision`, `bounce`, `rolling`, `friction`, `breaking`, `merging`, `stretching`, `snapping`.
-- **7 Physical Materials**: `wood`, `metal`, `glass`, `plastic`, `rubber`, `stone`, `cartoon` (plus automatic two-material blending on impact).
+- **7 Physical Materials**: `wood`, `metal`, `glass`, `plastic`, `rubber`, `stone`, `cartoon` (plus automatic two-material spectral blending on impact).
 - **Physical Mapping**:
-  - `force` → perceptual volume/loudness
-  - `size` → inverse log-power pitch (smaller objects sound higher, larger objects deeper)
-  - `material` → modal ratios, damping, `metalness`, surface `roughness`, `elasticity`
+  - `force` &rarr; perceptual loudness and modal brightness
+  - `size` &rarr; inverse log-power fundamental pitch (smaller bodies resonate higher, larger bodies deeper)
+  - `material` &rarr; modal ratios, internal damping, `metalness`, surface `roughness`, `elasticity`
 - **4 Style Presets + 12 Named Presets**: `satisfying`, `musical`, `minimalist`, `realistic` + `marimba-drop`, `crystal-chime`, `anvil-clang`, `rubber-bounce`, `comic-boing`, `kinetic-snap`, `magnetic-merge`, `elastic-stretch`, `glass-shatter`, `stone-impact`, `marble-roll`, `chalk-friction`.
 - **Pentatonic Scale Quantization**: `majorPentatonic`, `minorPentatonic`, `suspendedPentatonic`, `hirajoshi`, `lydianPentatonic`.
 - **Anti-Repetition**: Per-pair/interaction collision cooldowns, polyphony cap, and deterministic seeded micro-variation.
-- **Spatial & Mastering**: Real-time `Tone.Panner3D` + `Tone.Reverb` + `Tone.Compressor` + `Tone.Limiter`, and deterministic 48 kHz offline Schroeder reverb + compressor + 16-bit RIFF WAV export + ITU-R BS.1770 acoustic audit.
-- **First-Class Bridges**: `RapierSoundBridge` (`@dimforge/rapier3d-compat`), `createSoundTimeline` (`animejs` v4), and `clockwork/src/sfx/geoSound.js`.
+- **Spatial &amp; Mastering**: Real-time `Tone.Panner3D` + `Tone.Reverb` + `Tone.Compressor` + `Tone.Limiter`, alongside deterministic 48 kHz offline room synthesis + mastering compressor + 16-bit RIFF WAV export + ITU-R BS.1770 acoustic audit.
+- **First-Class Bridges**: `RapierSoundBridge` (`@dimforge/rapier3d-compat`), `createSoundTimeline` / `staggerWithSound` (`animejs` v5 with `animejs/adapters/three` and `spring()`), and `clockwork/src/sfx/geoSound.js`.
 
 ---
 
-## Quick Start / Bắt đầu nhanh
+## Quick Start
 
 ```bash
 cd geo-sound
@@ -35,10 +35,10 @@ npm run dev
 # Build TypeScript library (dist/) + Playground bundle (dist-playground/)
 npm run build
 
-# Run full test suite (materials, interactions, Rapier 3D, Anime.js, WAV)
+# Run full test suite (materials, interactions, Rapier 3D, Anime.js v5, WAV)
 npm test
 
-# Generate headless 9s offline WAV demo
+# Generate headless offline WAV demo
 npm run demo:wav
 
 # Render 30s 1080p @ 60fps 3D showcase video (renders/geo-sound-30s.mp4)
@@ -47,9 +47,10 @@ npm run render:30s
 
 ---
 
-## Programmatic Usage / Ví dụ sử dụng
+## Programmatic Usage
 
-### 1. Basic Trigger & Offline WAV Export
+### 1. Basic Trigger &amp; Offline WAV Export
+
 ```ts
 import { GeoSoundEngine } from '@clockwork/geo-sound';
 
@@ -77,6 +78,7 @@ const { wav, audit } = engine.renderOffline({ duration: 2.5 });
 ```
 
 ### 2. Rapier.js 3D Physics Auto-Sound
+
 ```ts
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GeoSoundEngine, RapierSoundBridge } from '@clockwork/geo-sound';
@@ -97,16 +99,17 @@ bridge.registerBody(sphereBody, {
 bridge.step(simTimeSeconds);
 ```
 
-### 3. Anime.js Timeline Integration
+### 3. Anime.js v5 Timeline Integration
+
 ```ts
-import { GeoSoundEngine, createSoundTimeline } from '@clockwork/geo-sound';
+import { GeoSoundEngine, createSoundTimeline, spring } from '@clockwork/geo-sound';
 
 const engine = new GeoSoundEngine({ preset: 'satisfying' });
 const tl = createSoundTimeline(engine, { autoplay: false });
 
 tl.animateWithSound(
   box.scale,
-  { x: 1.8, y: 0.6, duration: 400, ease: 'inOutQuad' },
+  { x: 1.8, y: 0.6, ease: spring({ stiffness: 240, damping: 16 }) },
   { interaction: 'stretching', material: 'rubber', size: 0.4, force: 0.8, strain: 1.6 },
   0
 );
@@ -114,6 +117,7 @@ tl.addGeoSound(450, { interaction: 'snapping', material: 'plastic', size: 0.3, f
 ```
 
 ### 4. Clockwork Integration
+
 ```js
 import { geoSfx, renderClockworkGeoAudio } from '../src/sfx/geoSound.js';
 
