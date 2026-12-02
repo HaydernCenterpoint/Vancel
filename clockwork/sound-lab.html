@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clockwork × Geo-Sound — Physical Sound A/B Lab</title>
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --panel: #13161e;
+      --border: #252b38;
+      --ink: #f1f5f9;
+      --dim: #94a3b8;
+      --a: #e06c75;
+      --b: #52b788;
+      --accent: #e5c07b;
+      --blue: #7aa2f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    aside h1 {
+      font-size: 15px;
+      letter-spacing: 0.04em;
+      margin: 0 8px 4px;
+      color: var(--accent);
+    }
+    aside p.sub {
+      font-size: 12px;
+      color: var(--dim);
+      margin: 0 8px 14px;
+      line-height: 1.4;
+    }
+    .reel-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--dim);
+      padding: 9px 12px;
+      border-radius: 8px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .reel-btn:hover { background: rgba(255,255,255,0.04); color: var(--ink); }
+    .reel-btn.active {
+      background: rgba(122, 162, 247, 0.14);
+      border-color: rgba(122, 162, 247, 0.45);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    main {
+      padding: 24px 28px 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 1400px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 16px 20px;
+      border-radius: 12px;
+    }
+    .ab-group { display: flex; gap: 10px; align-items: center; }
+    button.ctrl {
+      background: #1e2430;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ctrl:hover { border-color: #475569; }
+    button.ab-a.active { background: rgba(224,108,117,0.22); border-color: var(--a); color: #fecaca; }
+    button.ab-b.active { background: rgba(82,183,136,0.22); border-color: var(--b); color: #bbf7d0; }
+    .scrubber-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    .time-readout { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; color: var(--accent); min-width: 112px; text-align: right; }
+    .chips-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+    }
+    .chips-panel h3 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: #1a1f29;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--blue); }
+    .chip.playing { border-color: var(--accent); background: rgba(229,192,123,0.16); color: var(--accent); }
+    .specs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 1050px) { .specs { grid-template-columns: 1fr; } }
+    .spec-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      overflow: hidden;
+    }
+    .spec-card.active-a { border-color: var(--a); }
+    .spec-card.active-b { border-color: var(--b); }
+    .spec-title { font-size: 12px; font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .spec-card img { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+    .hint { font-size: 12px; color: var(--dim); }
+    .err { color: var(--a); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>SOUND LAB · A / B</h1>
+    <p class="sub">So sánh trực tiếp âm thanh trước nâng cấp (A: Baseline) và sau nâng cấp mô hình vật lý (B: v2).<br>Phím tắt: <b>A</b> / <b>B</b> / <b>Space</b></p>
+    <div id="reel-list"></div>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div>
+        <div id="reel-title" style="font-size:18px;font-weight:700;">Đang tải...</div>
+        <div id="status-line" class="hint">Sẵn sàng</div>
+      </div>
+      <div class="ab-group">
+        <button id="btn-play" class="ctrl">▶ Phát toàn dải</button>
+        <button id="btn-stop" class="ctrl">■ Dừng</button>
+        <button id="btn-a" class="ctrl ab-a">A · Baseline cũ</button>
+        <button id="btn-b" class="ctrl ab-b active">B · v2 Vật lý</button>
+      </div>
+    </div>
+
+    <div class="scrubber-wrap">
+      <span class="hint">Tua dải reel:</span>
+      <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" />
+      <span id="time-readout" class="time-readout">0.00s / 0.00s</span>
+    </div>
+
+    <div class="chips-panel">
+      <h3>Nhấn từng âm để nghe riêng (chuyển A/B ngay lúc đang phát)</h3>
+      <div id="chips" class="chips"></div>
+    </div>
+
+    <div class="specs">
+      <div id="card-a" class="spec-card">
+        <div class="spec-title"><span style="color:var(--a)">A · BASELINE (DSP / Sine-Noise cũ)</span><span id="dur-a" class="hint"></span></div>
+        <img id="img-a" alt="Baseline Spectrogram" />
+      </div>
+      <div id="card-b" class="spec-card active-b">
+        <div class="spec-title"><span style="color:var(--b)">B · v2 PHYSICAL MODEL (Modal + Hertz + FFT Room)</span><span id="dur-b" class="hint"></span></div>
+        <img id="img-b" alt="v2 Physical Spectrogram" />
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    const REEL_NAMES = {
+      soundforge: 'SoundForge · 21 Recipes',
+      repetition: 'Repetition · 6 Seeds Check',
+      groove: 'ProceduralTrack · 120 BPM Groove',
+      'geo-wood': 'Geo · Wood (8 tương tác)',
+      'geo-metal': 'Geo · Metal (8 tương tác)',
+      'geo-glass': 'Geo · Glass (8 tương tác)',
+      'geo-plastic': 'Geo · Plastic (8 tương tác)',
+      'geo-rubber': 'Geo · Rubber (8 tương tác)',
+      'geo-stone': 'Geo · Stone (8 tương tác)',
+      'geo-cartoon': 'Geo · Cartoon (8 tương tác)',
+    };
+
+    let audioCtx = null;
+    const bufferCache = new Map();
+    let manifestA = null;
+    let manifestB = null;
+    let currentReel = 'soundforge';
+    let activeSide = 'b'; // 'a' | 'b'
+    let currentSource = null;
+    let gainA = null;
+    let gainB = null;
+    let srcA = null;
+    let srcB = null;
+    let playStartCtxTime = 0;
+    let playOffset = 0;
+    let playClipEnd = null;
+    let isPlaying = false;
+    let rafId = null;
+
+    const elList = document.getElementById('reel-list');
+    const elTitle = document.getElementById('reel-title');
+    const elStatus = document.getElementById('status-line');
+    const elChips = document.getElementById('chips');
+    const elScrub = document.getElementById('scrubber');
+    const elTime = document.getElementById('time-readout');
+    const btnA = document.getElementById('btn-a');
+    const btnB = document.getElementById('btn-b');
+    const cardA = document.getElementById('card-a');
+    const cardB = document.getElementById('card-b');
+    const imgA = document.getElementById('img-a');
+    const imgB = document.getElementById('img-b');
+
+    function ensureCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    async function loadAudioBuffer(url) {
+      if (bufferCache.has(url)) return bufferCache.get(url);
+      ensureCtx();
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+      const arr = await res.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arr);
+      bufferCache.set(url, decoded);
+      return decoded;
+    }
+
+    function stopPlayback() {
+      for (const s of [srcA, srcB, currentSource]) {
+        try { s?.stop(); } catch {}
+      }
+      srcA = srcB = currentSource = null;
+      isPlaying = false;
+      playClipEnd = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+
+    function updateSideUI() {
+      btnA.classList.toggle('active', activeSide === 'a');
+      btnB.classList.toggle('active', activeSide === 'b');
+      cardA.classList.toggle('active-a', activeSide === 'a');
+      cardB.classList.toggle('active-b', activeSide === 'b');
+      if (audioCtx && gainA && gainB) {
+        const now = audioCtx.currentTime;
+        gainA.gain.setTargetAtTime(activeSide === 'a' ? 1 : 0, now, 0.012);
+        gainB.gain.setTargetAtTime(activeSide === 'b' ? 1 : 0, now, 0.012);
+      }
+    }
+
+    async function playSlice(startSec = 0, durSec = null) {
+      try {
+        ensureCtx();
+        stopPlayback();
+        elStatus.textContent = 'Đang tải WAV A & B...';
+        const [bufA, bufB] = await Promise.all([
+          loadAudioBuffer(`out/sound-lab/baseline/${currentReel}.wav`),
+          loadAudioBuffer(`out/sound-lab/v2/${currentReel}.wav`),
+        ]);
+        const maxDur = Math.max(bufA.duration, bufB.duration);
+        const off = Math.max(0, Math.min(startSec, maxDur - 0.01));
+        const sliceDur = durSec ?? (maxDur - off);
+
+        gainA = audioCtx.createGain();
+        gainB = audioCtx.createGain();
+        gainA.gain.value = activeSide === 'a' ? 1 : 0;
+        gainB.gain.value = activeSide === 'b' ? 1 : 0;
+        gainA.connect(audioCtx.destination);
+        gainB.connect(audioCtx.destination);
+
+        srcA = audioCtx.createBufferSource();
+        srcA.buffer = bufA;
+        srcA.connect(gainA);
+
+        srcB = audioCtx.createBufferSource();
+        srcB.buffer = bufB;
+        srcB.connect(gainB);
+
+        const now = audioCtx.currentTime;
+        srcA.start(now, Math.min(off, Math.max(0, bufA.duration - 0.01)), sliceDur);
+        srcB.start(now, Math.min(off, Math.max(0, bufB.duration - 0.01)), sliceDur);
+
+        playStartCtxTime = now;
+        playOffset = off;
+        playClipEnd = off + sliceDur;
+        isPlaying = true;
+        elStatus.textContent = `Đang phát ${activeSide === 'a' ? 'A (Baseline)' : 'B (v2 Vật lý)'} — bấm A hoặc B để so sánh trực tiếp`;
+
+        const tick = () => {
+          if (!isPlaying) return;
+          const pos = playOffset + (audioCtx.currentTime - playStartCtxTime);
+          elScrub.value = String(pos);
+          const curEntry = (activeSide === 'a' ? manifestA : manifestB).reels.find((r) => r.name === currentReel);
+          elTime.textContent = `${pos.toFixed(2)}s / ${(curEntry?.dur || maxDur).toFixed(2)}s`;
+          if (pos >= playClipEnd) {
+            stopPlayback();
+            elStatus.textContent = 'Phát xong';
+            return;
+          }
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      } catch (err) {
+        elStatus.innerHTML = `<span class="err">${err.message}</span>`;
+      }
+    }
+
+    function selectReel(name) {
+      stopPlayback();
+      currentReel = name;
+      document.querySelectorAll('.reel-btn').forEach((b) => b.classList.toggle('active', b.dataset.reel === name));
+      elTitle.textContent = REEL_NAMES[name] || name;
+
+      const rA = manifestA.reels.find((r) => r.name === name);
+      const rB = manifestB.reels.find((r) => r.name === name);
+      imgA.src = `out/sound-lab/baseline/${name}.png`;
+      imgB.src = `out/sound-lab/v2/${name}.png`;
+      document.getElementById('dur-a').textContent = rA ? `${rA.dur.toFixed(2)}s` : '';
+      document.getElementById('dur-b').textContent = rB ? `${rB.dur.toFixed(2)}s` : '';
+
+      const ref = rB || rA;
+      elScrub.max = String(ref?.dur || 1);
+      elScrub.value = '0';
+      elTime.textContent = `0.00s / ${(ref?.dur || 0).toFixed(2)}s`;
+
+      elChips.innerHTML = '';
+      const labelsA = rA?.labels || [];
+      const labelsB = rB?.labels || [];
+      const primary = activeSide === 'a' ? labelsA : labelsB;
+
+      primary.forEach((item, idx) => {
+        const nextItem = primary[idx + 1];
+        const sliceLen = nextItem ? Math.max(0.25, nextItem.at - item.at) : Math.max(0.4, (ref?.dur || item.at + 1) - item.at);
+        const chip = document.createElement('button');
+        chip.className = 'chip';
+        chip.textContent = `${item.label} (${item.at.toFixed(2)}s)`;
+        chip.onclick = () => {
+          document.querySelectorAll('.chip').forEach((c) => c.classList.remove('playing'));
+          chip.classList.add('playing');
+          const startAt = (activeSide === 'a' ? labelsA[idx]?.at : labelsB[idx]?.at) ?? item.at;
+          playSlice(startAt, sliceLen);
+        };
+        elChips.appendChild(chip);
+      });
+    }
+
+    async function init() {
+      try {
+        const [resA, resB] = await Promise.all([
+          fetch('out/sound-lab/baseline/manifest.json'),
+          fetch('out/sound-lab/v2/manifest.json'),
+        ]);
+        if (!resA.ok || !resB.ok) throw new Error('Không tìm thấy manifest baseline/v2');
+        manifestA = await resA.json();
+        manifestB = await resB.json();
+
+        const names = manifestB.reels.map((r) => r.name);
+        names.forEach((name) => {
+          const btn = document.createElement('button');
+          btn.className = 'reel-btn';
+          btn.dataset.reel = name;
+          btn.innerHTML = `<span>${REEL_NAMES[name] || name}</span>`;
+          btn.onclick = () => selectReel(name);
+          elList.appendChild(btn);
+        });
+
+        selectReel(names.includes('soundforge') ? 'soundforge' : names[0]);
+      } catch (err) {
+        elTitle.textContent = 'Lỗi tải dữ liệu Sound Lab';
+        elStatus.innerHTML = `<span class="err">${err.message}</span>`;
+      }
+    }
+
+    btnA.onclick = () => { activeSide = 'a'; updateSideUI(); };
+    btnB.onclick = () => { activeSide = 'b'; updateSideUI(); };
+    document.getElementById('btn-play').onclick = () => playSlice(Number(elScrub.value) || 0, null);
+    document.getElementById('btn-stop').onclick = () => { stopPlayback(); elStatus.textContent = 'Đã dừng'; };
+    elScrub.onchange = () => { if (isPlaying) playSlice(Number(elScrub.value) || 0, null); };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'a' || e.key === 'A') { activeSide = 'a'; updateSideUI(); }
+      else if (e.key === 'b' || e.key === 'B') { activeSide = 'b'; updateSideUI(); }
+      else if (e.code === 'Space') {
+        e.preventDefault();
+        if (isPlaying) { stopPlayback(); elStatus.textContent = 'Đã dừng'; }
+        else playSlice(Number(elScrub.value) || 0, null);
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

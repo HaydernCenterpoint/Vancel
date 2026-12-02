@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clockwork + SoundForge Studio</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #040405;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Google Sans Display", "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #040405;
+    }
+    canvas#stage {
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      display: block;
+      background: #080808;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75);
+    }
+    body.render-mode #stage-wrap {
+      width: 1920px;
+      height: 1080px;
+    }
+    body.render-mode canvas#stage {
+      width: 1920px;
+      height: 1080px;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="stage" width="1920" height="1080"></canvas>
+  </div>
+
+  <script type="module">
+    import { Player } from './src/Player.js';
+    import { Hud } from './src/Hud.js';
+    import demoShowcase, { meta as demoMeta } from './scenes/demo-showcase.js';
+    import demo10s, { meta as demo10sMeta } from './scenes/demo-10s.js';
+    import demo30s, { meta as demo30sMeta } from './scenes/demo-30s.js';
+    import zeroFactorial, { meta as zeroMeta } from './scenes/zero-factorial.js';
+    import pi60s, { meta as pi60sMeta } from './scenes/pi-60s.js';
+    import pi60sBeat, { meta as pi60sBeatMeta } from './scenes/pi-60s-beat.js';
+    import stickmanShowcase20s, { meta as stickmanMeta } from './scenes/stickman-showcase-20s.js';
+    import soundV2Demo60s, { meta as soundV2Meta } from './scenes/sound-v2-demo-60s.js';
+    import piMedianEn, { meta as piMedianEnMeta } from './scenes/pi-median-en.js';
+    import clockworkV5Showcase, { meta as v5Meta } from './scenes/clockwork-v5-showcase.js';
+    import piV5En, { meta as piV5Meta } from './scenes/pi-v5-en.js';
+
+    const SCENES = {
+      [demoMeta.id]: { meta: demoMeta, build: demoShowcase },
+      [demo10sMeta.id]: { meta: demo10sMeta, build: demo10s },
+      [demo30sMeta.id]: { meta: demo30sMeta, build: demo30s },
+      [zeroMeta.id]: { meta: zeroMeta, build: zeroFactorial },
+      [pi60sMeta.id]: { meta: pi60sMeta, build: pi60s },
+      [pi60sBeatMeta.id]: { meta: pi60sBeatMeta, build: pi60sBeat },
+      [stickmanMeta.id]: { meta: stickmanMeta, build: stickmanShowcase20s },
+      [soundV2Meta.id]: { meta: soundV2Meta, build: soundV2Demo60s },
+      [piMedianEnMeta.id]: { meta: piMedianEnMeta, build: piMedianEn },
+      [v5Meta.id]: { meta: v5Meta, build: clockworkV5Showcase },
+      [piV5Meta.id]: { meta: piV5Meta, build: piV5En },
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const isRender = params.get('render') === '1';
+    const requestedFps = Number(params.get('fps')) || 60;
+    const initialSceneId = SCENES[params.get('scene')] ? params.get('scene') : demoMeta.id;
+
+    if (isRender) {
+      document.body.classList.add('render-mode');
+    }
+
+    const canvas = document.getElementById('stage');
+    const player = new Player({
+      canvas,
+      width: 1920,
+      height: 1080,
+      aspect: '16:9',
+      fps: requestedFps,
+      duration: SCENES[initialSceneId].meta.duration,
+    });
+
+    let hud = null;
+    let activeEntry = null;
+
+    function loadScene(sceneId) {
+      const entry = SCENES[sceneId] || SCENES[demoMeta.id];
+      activeEntry = entry;
+      player.pause();
+      player.clear();
+      player.duration = entry.meta.duration;
+      player.fps = requestedFps || entry.meta.fps || 60;
+      player.camera.setState({ x: player.width / 2, y: player.height / 2, zoom: 1, rotation: 0 });
+      entry.build(player, { t0: 0 });
+      player.seek(0);
+      hud?.refreshCues();
+      hud?.update();
+      return entry;
+    }
+
+    loadScene(initialSceneId);
+
+    window.__clockwork = {
+      player,
+      ready: true,
+      loadScene,
+      renderAt(t) {
+        player.renderAt(t);
+        return canvas.toDataURL('image/jpeg', 0.94);
+      },
+      getInfo() {
+        return {
+          duration: player.duration,
+          fps: player.fps,
+          width: player.width,
+          height: player.height,
+          cues: player.collectSfxCues(),
+          geoCues: player.collectGeoCues(),
+          music: activeEntry?.meta?.music ?? null,
+          voiceover: activeEntry?.meta?.voiceover ?? null,
+          ambient: activeEntry?.meta?.ambient ?? null,
+        };
+      },
+    };
+
+    if (!isRender) {
+      hud = new Hud({
+        player,
+        container: document.body,
+        scenes: Object.values(SCENES).map((s) => s.meta),
+        activeScene: initialSceneId,
+        onSceneChange(nextId) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('scene', nextId);
+          window.history.replaceState({}, '', url);
+          loadScene(nextId);
+        },
+      });
+
+      player.on('ended', () => {
+        hud.update();
+      });
+    }
+  </script>
+</body>
+</html>

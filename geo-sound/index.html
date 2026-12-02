@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoSound Engine — Procedural Geometry Audio Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08080a;
+      --panel: rgba(15, 16, 22, 0.90);
+      --border: rgba(255, 255, 255, 0.11);
+      --ink: #f2f3f7;
+      --dim: #94a3b8;
+      --blue: #7aa2f7;
+      --green: #52b788;
+      --amber: #e5c07b;
+      --red: #e06c75;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+    #app {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      width: 100vw;
+      height: 100vh;
+    }
+    #viewport-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #14161e 0%, #08080a 75%);
+    }
+    canvas#three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    canvas#hud-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #sidebar {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(122, 162, 247, 0.14);
+      color: var(--blue);
+      border: 1px solid rgba(122, 162, 247, 0.35);
+    }
+    .group {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--dim);
+      font-weight: 600;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .row-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    button, select {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: rgba(122, 162, 247, 0.18); border-color: rgba(122, 162, 247, 0.45); }
+    button.primary {
+      background: rgba(122, 162, 247, 0.22);
+      border-color: var(--blue);
+      font-weight: 600;
+    }
+    button.accent {
+      background: rgba(82, 183, 136, 0.2);
+      border-color: var(--green);
+      font-weight: 600;
+    }
+    button.active {
+      background: rgba(229, 192, 123, 0.22);
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+    label.slider-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--dim);
+      gap: 8px;
+    }
+    input[type="range"] { flex: 1; accent-color: var(--blue); }
+    #log {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      max-height: 150px;
+      overflow-y: auto;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    body.demo30-mode #app {
+      grid-template-columns: 1fr;
+      width: 1920px;
+      height: 1080px;
+    }
+    body.demo30-mode #sidebar { display: none; }
+    body.demo30-mode #viewport-wrap {
+      width: 1920px;
+      height: 1080px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport-wrap">
+      <canvas id="three-canvas"></canvas>
+      <canvas id="hud-overlay"></canvas>
+    </div>
+    <aside id="sidebar">
+      <h1>
+        <span>GeoSound Studio</span>
+        <span class="badge">v1.0</span>
+      </h1>
+
+      <button id="btn-audio" class="primary">Enable Real-Time Audio (Tone.js)</button>
+
+      <div class="group">
+        <div class="group-title">Preset &amp; Pentatonic Scale</div>
+        <div class="row-4" id="preset-buttons">
+          <button data-preset="satisfying" class="active">Satisfying</button>
+          <button data-preset="musical">Musical</button>
+          <button data-preset="minimalist">Minimal</button>
+          <button data-preset="realistic">Realistic</button>
+        </div>
+        <div class="row">
+          <select id="sel-scale">
+            <option value="majorPentatonic">Major Pentatonic</option>
+            <option value="minorPentatonic">Minor Pentatonic</option>
+            <option value="suspendedPentatonic">Suspended</option>
+            <option value="hirajoshi">Hirajoshi</option>
+            <option value="lydianPentatonic">Lydian Pent</option>
+          </select>
+          <select id="sel-root">
+            <option value="C4">C4</option>
+            <option value="D4" selected>D4</option>
+            <option value="F4">F4</option>
+            <option value="G4">G4</option>
+            <option value="A4">A4</option>
+          </select>
+        </div>
+        <label class="slider-row">
+          <span>Quantize Pitch</span>
+          <input id="chk-quantize" type="checkbox" checked />
+        </label>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Material &amp; Size -&gt; Pitch</div>
+        <div class="row-4" id="material-buttons">
+          <button data-mat="wood" class="active">Wood</button>
+          <button data-mat="metal">Metal</button>
+          <button data-mat="glass">Glass</button>
+          <button data-mat="plastic">Plastic</button>
+          <button data-mat="rubber">Rubber</button>
+          <button data-mat="stone">Stone</button>
+          <button data-mat="cartoon">Cartoon</button>
+        </div>
+        <label class="slider-row">
+          <span>Size <b id="lbl-size">0.45m</b></span>
+          <input id="rng-size" type="range" min="0.12" max="1.6" step="0.02" value="0.45" />
+        </label>
+        <div class="row">
+          <button id="btn-drop-sphere" class="accent">Drop Sphere</button>
+          <button id="btn-drop-box" class="accent">Drop Box</button>
+          <button id="btn-cascade">Musical Cascade</button>
+          <button id="btn-clear">Clear Scene</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">8 Geometric Interactions (Anime.js + Rapier)</div>
+        <div class="row-4" id="interaction-buttons">
+          <button data-int="collision">Collision</button>
+          <button data-int="bounce">Bounce</button>
+          <button data-int="rolling">Rolling</button>
+          <button data-int="friction">Friction</button>
+          <button data-int="breaking">Breaking</button>
+          <button data-int="merging">Merging</button>
+          <button data-int="stretching">Stretching</button>
+          <button data-int="snapping">Snapping</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">DSP, Spatial &amp; Anti-Repetition</div>
+        <label class="slider-row">
+          <span>Reverb <b id="lbl-reverb">0.20</b></span>
+          <input id="rng-reverb" type="range" min="0" max="0.8" step="0.02" value="0.20" />
+        </label>
+        <label class="slider-row">
+          <span>Cooldown <b id="lbl-cool">42ms</b></span>
+          <input id="rng-cool" type="range" min="0" max="200" step="5" value="42" />
+        </label>
+        <div class="row">
+          <label class="slider-row"><span>Spatial 3D</span><input id="chk-spatial" type="checkbox" checked /></label>
+          <label class="slider-row"><span>Compressor</span><input id="chk-comp" type="checkbox" checked /></label>
+        </div>
+        <button id="btn-export-wav" class="primary">Export Offline WAV (48 kHz)</button>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Live Sound Event Telemetry</div>
+        <div id="log">Ready. Click "Enable Real-Time Audio", then drop shapes or trigger interactions.</div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo30') === '1') {
+      document.body.classList.add('demo30-mode');
+      import('./playground/demo30.ts');
+    } else {
+      import('./playground/main.ts');
+    }
+  </script>
+</body>
+</html>

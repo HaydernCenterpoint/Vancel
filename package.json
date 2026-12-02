@@ -1,0 +1,15 @@
+{
+  "name": "vancel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vancel monorepo: Clockwork v5 deterministic canvas/math animation engine, SoundForge v2 physical SFX, and @clockwork/geo-sound procedural geometry sound engine.",
+  "scripts": {
+    "setup": "npm --prefix geo-sound install && npm --prefix geo-sound run build:lib",
+    "build:geo-sound": "npm --prefix geo-sound run build",
+    "test:geo-sound": "npm --prefix geo-sound test",
+    "test:clockwork": "npm --prefix clockwork test",
+    "test": "npm --prefix geo-sound test && npm --prefix clockwork test",
+    "dev:clockwork": "npm --prefix clockwork run dev",
+    "dev:geo-sound": "npm --prefix geo-sound run dev"
+  }
+}

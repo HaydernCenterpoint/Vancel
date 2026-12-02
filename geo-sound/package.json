@@ -1,0 +1,59 @@
+{
+  "name": "@clockwork/geo-sound",
+  "version": "1.0.0",
+  "description": "Reusable Procedural Geometry Sound Engine using TypeScript, Three.js, Rapier.js, Tone.js, Collision Synth, @audio/synth-modal, ZzFX, and Anime.js.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./physics": {
+      "types": "./dist/integrations/rapierBridge.d.ts",
+      "import": "./dist/integrations/rapierBridge.js"
+    },
+    "./anime": {
+      "types": "./dist/integrations/animeBridge.d.ts",
+      "import": "./dist/integrations/animeBridge.js"
+    },
+    "./offline": {
+      "types": "./dist/audio/offlineRenderer.d.ts",
+      "import": "./dist/audio/offlineRenderer.js"
+    },
+    "./presets": {
+      "types": "./dist/presets.d.ts",
+      "import": "./dist/presets.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:lib": "tsc -p tsconfig.build.json",
+    "build:playground": "vite build",
+    "build": "npm run build:lib && npm run build:playground",
+    "dev": "vite --host 127.0.0.1 --port 4174",
+    "demo:wav": "node scripts/render-offline-demo.mjs",
+    "render:30s": "node scripts/render-demo-30s.mjs",
+    "test": "node --test tests/geo-sound.test.mjs"
+  },
+  "dependencies": {
+    "@audio/synth-modal": "^0.2.3",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "animejs": "^5.0.0",
+    "collision-synth": "^0.1.0",
+    "three": "^0.187.0",
+    "tone": "^15.1.22",
+    "zzfx": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

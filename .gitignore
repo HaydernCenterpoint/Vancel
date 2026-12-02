@@ -1,0 +1,19 @@
+# Dependencies & TypeScript build outputs
+node_modules/
+geo-sound/dist/
+geo-sound/dist-playground/
+
+# Heavy rendered media, caches, and generated WAV/MP4 artifacts
+clockwork/renders/
+clockwork/out/
+clockwork/snapshots/
+clockwork/assets/
+geo-sound/renders/
+geo-sound/out/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*

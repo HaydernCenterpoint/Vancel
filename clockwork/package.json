@@ -1,0 +1,13 @@
+{
+  "name": "clockwork",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Clockwork deterministic 2D/3D canvas animation engine and SoundForge procedural SFX",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "sfx": "node scripts/generate-sfx-pack.mjs",
+    "render": "node scripts/render.mjs --scene=demo-showcase --fps=60",
+    "test": "node --test tests/engine.test.mjs tests/sfx.test.mjs"
+  }
+}
