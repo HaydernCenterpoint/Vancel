@@ -499,14 +499,20 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
           const dblT = findWordTime('s02-archimedes', 'double', 0, 27.0) - (sc.start + sc.leadIn);
           const n96T = findWordTime('s02-archimedes', 'ninety', 0, 39.0) - (sc.start + sc.leadIn);
 
-          // Stage progression across 5 morph transitions: 6->12->24->48->96->circle
+          // Stage progression across 5 morph transitions: 6->12->24->48->96 (by n96T), then 96->circle
           let stageFloat = 0;
           if (bodyT > dblT) {
-            stageFloat = clamp(((bodyT - dblT) / Math.max(4, n96T - dblT + 3.5)) * 4.6, 0, 4.99);
+            const to96Dur = Math.max(4, n96T - dblT);
+            if (bodyT <= n96T) {
+              stageFloat = ((bodyT - dblT) / to96Dur) * 4.0;
+            } else {
+              stageFloat = clamp(4.0 + ((bodyT - n96T) / 3.5) * 0.99, 4.0, 4.99);
+            }
           }
           const seg = Math.min(inMorphs.length - 1, Math.floor(stageFloat));
           const segU = easeInOutCubic(stageFloat - seg);
-          const effSides = Math.round(6 * Math.pow(2, clamp(stageFloat, 0, 4)));
+          const stageSides = [6, 12, 24, 48, 96];
+          const curSides = stageSides[Math.min(stageSides.length - 1, Math.round(stageFloat))];
 
           // Reference true circle
           drawSpotlight(ctx, ARCH_CX, ARCH_CY, 290, 290, M.chalk, 0.05);
@@ -545,7 +551,7 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
           // Right-hand telemetry panel with dual rolling odometers
           const px = 1320;
           glyph(ctx, 'ARCHIMEDES SQUEEZE', px, 185, { size: 22, family: FONT_MONO, color: M.dim });
-          glyph(ctx, `n = ${stageFloat >= 4.7 ? '∞' : effSides} sides`, px, 255, {
+          glyph(ctx, `n = ${stageFloat >= 4.7 ? '∞' : curSides} sides`, px, 255, {
             size: 56,
             family: FONT_MONO,
             color: M.white,
@@ -553,11 +559,18 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
             glowBlur: 14,
           });
 
-          // Continuous mathematical lower/upper bounds synced to effSides (6..96), converging to π as n -> ∞
-          const contN = 6 * Math.pow(2, clamp(stageFloat, 0, 4));
-          const infBlend = smoothstep(4.65, 4.95, stageFloat);
-          const lowerBound = lerp(contN * Math.sin(Math.PI / contN), Math.PI, infBlend);
-          const upperBound = lerp(contN * Math.tan(Math.PI / contN), Math.PI, infBlend);
+          // Exact polygon bounds interpolated with the same segU as the on-screen morph
+          let lowerBound;
+          let upperBound;
+          if (seg < 4) {
+            const nA = stageSides[seg];
+            const nB = stageSides[seg + 1];
+            lowerBound = lerp(nA * Math.sin(Math.PI / nA), nB * Math.sin(Math.PI / nB), segU);
+            upperBound = lerp(nA * Math.tan(Math.PI / nA), nB * Math.tan(Math.PI / nB), segU);
+          } else {
+            lowerBound = lerp(96 * Math.sin(Math.PI / 96), Math.PI, segU);
+            upperBound = lerp(96 * Math.tan(Math.PI / 96), Math.PI, segU);
+          }
 
           glyph(ctx, 'INSCRIBED LOWER BOUND', px, 365, { size: 20, family: FONT_MONO, color: M.blue });
           drawOdometer(ctx, lowerBound, px, 425, { decimals: 5, minDigits: 1, carry: true, size: 54, color: M.blue });
