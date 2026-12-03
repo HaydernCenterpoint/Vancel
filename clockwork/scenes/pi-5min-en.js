@@ -262,7 +262,7 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
   sfx(tl, 'pop-soft', findWordTime('s05-infinite', 'ninth', 0, 29.0), { volume: 0.38 });
   sfx(tl, 'pop-soft', findWordTime('s05-infinite', 'sixteenth', 0, 30.0), { volume: 0.38 });
   sfx(tl, 'swell-emphasis', findWordTime('s05-infinite', 'squared', 0, 35.5), { align: 'apex', dur: 1.2, apex: 0.78, volume: 0.48 });
-  sfx(tl, 'chord-reveal', findWordTime('s05-infinite', 'six', 0, 37.5), { note: 'D4', volume: 0.45 });
+  sfx(tl, 'chord-reveal', findWordTime('s05-infinite', 'six', 1, 37.5), { note: 'D4', volume: 0.45 });
   sfx(tl, 'erase-rub', sc4.end - 0.6, { volume: 0.34 });
 
   // --- Act V: Rotation, Waves & Fourier ---
