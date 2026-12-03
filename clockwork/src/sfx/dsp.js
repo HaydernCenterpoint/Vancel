@@ -356,8 +356,10 @@ export function measureLoudnessRange(left, right, sr = DEFAULT_SR) {
     return lufs <= -70 ? 0 : 0.5;
   }
   const pre = kWeightedPrefixSums(left, right, sr);
-  const winSec = n >= 3 * sr ? 3.0 : Math.max(0.4, n / sr);
-  const hopSec = n >= 3 * sr ? 1.0 : Math.min(0.1, winSec / 4);
+  // Tech 3342 uses 3 s blocks; short clips fall back to 400 ms momentary
+  // blocks so sub-second clips still yield a spread instead of 0 LU.
+  const winSec = n >= 3 * sr ? 3.0 : 0.4;
+  const hopSec = n >= 3 * sr ? 1.0 : 0.1;
   const blocks = gatedBlockLoudness(pre, sr, winSec, hopSec, 20);
   if (blocks.length < 2) return 0;
   blocks.sort((a, b) => a - b);

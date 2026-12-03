@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -8,7 +9,15 @@ import { blendAudioTracks, mixTimeline, mixVoiceoverMaster, readWavFile, writeMi
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const CHROME_PATH = process.env.CHROME_PATH || '/home/ubuntu/.local/bin/google-chrome'; // TEMP TEST PATCH (revert)
+const CHROME_CANDIDATES = {
+  linux: ['/home/ubuntu/.local/bin/google-chrome', '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'],
+  darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+  win32: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'],
+};
+const CHROME_PATH =
+  process.env.CHROME_PATH ||
+  (CHROME_CANDIDATES[process.platform] || CHROME_CANDIDATES.linux).find((p) => existsSync(p)) ||
+  CHROME_CANDIDATES.linux[0];
 
 function parseArgs(argv) {
   const opts = {
