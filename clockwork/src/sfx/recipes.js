@@ -381,8 +381,10 @@ export const RECIPES = {
     // Two-stroke rub: forward then slightly weaker return, like wiping a board.
     const rubSpeed = (t) => {
       const u = clamp(t / dur, 0, 1);
-      const mag = u < 0.5 ? 1 : 0.72;
-      return Math.max(0, 1.1 * mag * Math.sin(Math.PI * Math.min(1, u * 2)));
+      const isReturn = u >= 0.5;
+      const strokeU = isReturn ? (u - 0.5) * 2 : u * 2;
+      const mag = isReturn ? 0.72 : 1;
+      return Math.max(0, 1.1 * mag * Math.sin(Math.PI * strokeU));
     };
     layer(st, P.scrape({
       ...c, material: 'felt', surface: 'desk', f0: 480 * pm, dur,
