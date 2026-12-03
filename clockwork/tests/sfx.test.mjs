@@ -37,6 +37,12 @@ const EXPECTED_RECIPES = [
   'jump',
   'land',
   'error-buzz',
+  'chalk-write',
+  'erase-rub',
+  'paper-slide',
+  'place-soft',
+  'swell-emphasis',
+  'bubble-rise',
 ];
 
 function estimateDominantHz(samples, sr, minHz = 200, maxHz = 1400) {
@@ -62,15 +68,15 @@ function estimateDominantHz(samples, sr, minHz = 200, maxHz = 1400) {
   return bestHz;
 }
 
-describe('SoundForge 21 SFX Recipes', () => {
-  it('exposes all 21 expected recipes', () => {
+describe('SoundForge 27 SFX Recipes', () => {
+  it('exposes all 27 expected recipes', () => {
     const names = Object.keys(RECIPES);
-    assert.equal(names.length, 21, `expected 21 recipes, got ${names.length}: ${names.join(', ')}`);
+    assert.equal(names.length, 27, `expected 27 recipes, got ${names.length}: ${names.join(', ')}`);
     for (const id of EXPECTED_RECIPES) {
       assert.ok(id in RECIPES, `missing recipe '${id}'`);
     }
     const listed = listSounds();
-    assert.equal(listed.length, 21);
+    assert.equal(listed.length, 27);
   });
 
   for (const name of EXPECTED_RECIPES) {
@@ -110,6 +116,52 @@ describe('SoundForge Pitch & Apex Targeting', () => {
       const errMs = Math.abs(res.meta.apex_s - targetApex) * 1000;
       assert.ok(errMs <= 15, `${name} apex_s=${res.meta.apex_s}s vs target=${targetApex}s (err=${errMs.toFixed(2)} ms > 15 ms)`);
     }
+  });
+
+  it('swell-emphasis lands its tonal accent on the apex timestamp', () => {
+    const targetApex = 0.8;
+    const res = renderSound('swell-emphasis', { dur: 1.2, apex: targetApex, seed: 7 });
+    assert.equal(res.meta.pass, true);
+    const errMs = Math.abs(res.meta.apex_s - targetApex) * 1000;
+    assert.ok(errMs <= 15, `swell-emphasis apex err=${errMs.toFixed(2)} ms > 15 ms`);
+  });
+
+  it('median-signature mastering: bus calibrated to -13.5 LUFS with limiter ceiling', async () => {
+    const { masterToLufs, measureIntegratedLufs, measureLoudnessRange, measureTruePeak } = await import('../src/sfx/dsp.js');
+    const sr = 48000;
+    const dur = 6.0;
+    const n = Math.round(dur * sr);
+    const L = new Float64Array(n);
+    const R = new Float64Array(n);
+    // Speech-like steady tone + spiky transients (worst case for the limiter)
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const speech = Math.sin(2 * Math.PI * 165 * t) * 0.22;
+      const spike = Math.floor(t) % 2 === 0 ? Math.sin(2 * Math.PI * 900 * t) * 0.7 * Math.exp(-6 * (t % 1)) : 0;
+      L[i] = speech + spike;
+      R[i] = speech + spike;
+    }
+    const mastered = masterToLufs(L, R, sr, { targetLufs: -13.5, ceilingDb: -1.0 });
+    assert.ok(Math.abs(mastered.lufs_i - -13.5) <= 0.35, `lufs_i=${mastered.lufs_i} off target`);
+    assert.ok(mastered.tp_dbfs <= -0.9, `tp_dbfs=${mastered.tp_dbfs} over ceiling`);
+    assert.ok(measureTruePeak(mastered.left, mastered.right, sr) <= -0.9);
+    const lra = measureLoudnessRange(mastered.left, mastered.right, sr);
+    assert.ok(Number.isFinite(lra) && lra >= 0);
+    const rawLufs = measureIntegratedLufs(L, R, sr);
+    assert.notEqual(Math.round(rawLufs * 10) / 10, mastered.lufs_i);
+  });
+
+  it('anti-repetition: repeated unnamed cues rotate physical-take seeds deterministically', async () => {
+    const cues = [
+      { name: 'pop', at: 0.10 },
+      { name: 'pop', at: 0.25 },
+      { name: 'pop', at: 0.40 },
+      { name: 'pop', at: 0.55, seed: 99 }, // pinned take stays pinned
+    ];
+    const mix = mixTimeline({ cues, duration: 1.2, sr: 48000 });
+    const seeds = mix.resolvedCues.map((c) => c.seed);
+    assert.deepEqual(seeds, [1, 2, 3, 99]);
+    assert.equal(mix.audit.pass, true);
   });
 });
 

@@ -22,6 +22,111 @@ const KEY_CHORDS = {
   ],
 };
 
+/**
+ * Melody note pools per key (median-style sparse bell melodies): mostly pentatonic
+ * chord-tone heavy scales spanning two octaves. Phrase generation prefers stepwise
+ * motion and resolves phrases on chord roots/fifths.
+ */
+const KEY_SCALES = {
+  D: ['D3', 'F3', 'G3', 'A3', 'C4', 'D4', 'F4', 'G4', 'A4'],
+  C: ['C3', 'D3', 'E3', 'G3', 'A3', 'C4', 'D4', 'E4', 'G4'],
+};
+
+/**
+ * Brighter, slightly shorter variant of the felt bell for melodic use: clearer
+ * fundamental, faster speak, still velvet-warm through the same modal glass model.
+ */
+function makeMelodyBell(sr, hz, rng) {
+  const dur = 2.9;
+  const len = Math.round(dur * sr);
+  const exc = new Float32Array(len);
+  const strikeSamples = Math.max(16, Math.round(0.016 * sr));
+  for (let i = 0; i < strikeSamples; i++) {
+    const u = i / strikeSamples;
+    exc[i] = Math.sin(Math.PI * u) * 0.62;
+  }
+  const modes = P.buildModes('glass', hz, {
+    rng,
+    sr,
+    count: 7,
+    damping: 0.62,
+    detune: 0.0018,
+    tonalFocus: 0.95,
+    brightnessDb: -6,
+  });
+  const sig = P.renderModal(modes, exc, len, sr);
+  const lp = P.createSvf(sr);
+  let pk = 1e-6;
+  const swellIn = Math.round(0.035 * sr);
+  const tailOut = Math.round(0.38 * sr);
+  for (let i = 0; i < len; i++) {
+    let env = 1;
+    if (i < swellIn) env *= 0.5 - 0.5 * Math.cos((Math.PI * i) / swellIn);
+    if (i > len - tailOut) env *= 0.5 - 0.5 * Math.cos((Math.PI * (len - 1 - i)) / tailOut);
+    sig[i] = lp(sig[i], 1900, 0.5, 'low') * env;
+    const a = Math.abs(sig[i]);
+    if (a > pk) pk = a;
+  }
+  const norm = 0.3 / pk;
+  for (let i = 0; i < len; i++) sig[i] *= norm;
+  return sig;
+}
+
+/**
+ * Generative sparse melodic layer (median-signature): short 2-4 note phrases of
+ * felt-glass bells with humanized timing, stepwise-biased motion, phrase endings
+ * resolving toward the current chord root/fifth, and generous rests between phrases.
+ * Notes are placed near center (median's image is essentially mono) and well below
+ * narration level.
+ */
+function placeMelody(dryBuf, sr, dur, chords, chordSec, key, seed, melodyGain) {
+  const rng = P.createRng(seed * 131 + 7);
+  const scale = (KEY_SCALES[key] || KEY_SCALES.D).map((n) => noteToHz(n));
+
+  let t = 3.4 + rng() * 1.6;
+  let deg = Math.floor(rng() * scale.length);
+  while (t < dur - 3.2) {
+    // Phrase of 2-4 notes
+    const phraseLen = 2 + Math.floor(rng() * 3);
+    const phraseStart = t;
+    for (let k = 0; k < phraseLen; k++) {
+      const nt = phraseStart + k * (1.35 + rng() * 0.85) + (rng() - 0.5) * 0.09;
+      if (nt > dur - 3.2) break;
+
+      // Stepwise-biased random walk with occasional thirds; pull toward the
+      // chord root region on the final phrase note for resolution.
+      const stepPool = [-2, -1, -1, 1, 1, 2, -3, 3];
+      deg += stepPool[Math.floor(rng() * stepPool.length)];
+      if (k === phraseLen - 1) {
+        const chordIdx = Math.floor(nt / chordSec) % chords.length;
+        const rootHz = noteToHz(chords[chordIdx][0]) * 4; // root, two octaves up into melody range
+        let best = 0;
+        let bestDist = 1e9;
+        for (let d = 0; d < scale.length; d++) {
+          const ratio = Math.abs(Math.log2(scale[d] / rootHz) % 1);
+          const dist = Math.min(ratio, 1 - ratio) + Math.abs(d - deg) * 0.08;
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = d;
+          }
+        }
+        deg = best;
+      }
+      deg = clamp(deg, 0, scale.length - 1);
+
+      const hz = scale[deg] * (rng() < 0.12 ? 2 : 1);
+      const bell = makeMelodyBell(sr, hz, P.createRng(seed + Math.round(nt * 97) + deg * 13));
+      P.placeMono(dryBuf, bell, {
+        at: nt,
+        gain: melodyGain * (0.8 + rng() * 0.3),
+        pan: clamp((rng() - 0.5) * 0.4, -0.25, 0.25),
+      });
+    }
+    // Rest between phrases: median beds breathe for many seconds.
+    t = phraseStart + phraseLen * 1.6 + 5.4 + rng() * 4.6;
+  }
+}
+
 function makeSlowFeltBell(sr, hz, rng) {
   const dur = 3.8;
   const len = Math.round(dur * sr);
@@ -69,6 +174,9 @@ export function renderAmbientPad({
   key = 'D',
   seed = 314159,
   chordSec = 11.0,
+  /** Sparse generative bell melody over the drone (median-signature bed). */
+  melody = true,
+  melodyGain = 0.34,
 } = {}) {
   const dur = Math.max(1.0, Number(duration) || 60);
   const n = Math.max(64, Math.round(dur * sr));
@@ -135,6 +243,11 @@ export function renderAmbientPad({
       gain: 0.48,
       pan: clamp((rng() - 0.5) * 0.9, -0.55, 0.55),
     });
+  }
+
+  // Median-signature sparse melodic layer (bell phrases over the drone)
+  if (melody) {
+    placeMelody(dryBuf, sr, dur, chords, chordSec, key, seed, melodyGain);
   }
 
   // Spacious FFT convolution hall + clean low-pass ceiling (< 2.4 kHz)

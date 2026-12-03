@@ -48,10 +48,18 @@ export {
   flash,
   scrambleTextAt,
   drawScramble,
+  drawOdometer,
 } from './effects/text.js';
 export { hammer, drawHammer } from './effects/hammer.js';
 
 export { Mobject, MobjectGroup } from './mobject/Mobject.js';
+export {
+  createMorph,
+  morphPoints,
+  drawMorph,
+  resamplePolyline,
+  alignRing,
+} from './mobject/Morph.js';
 export {
   drawLine,
   drawArrow,
@@ -97,8 +105,15 @@ export {
   applyMicroRoom,
   panGains,
   measureAndAudit,
+  measureIntegratedLufs,
+  measureLoudnessRange,
+  measureTruePeak,
+  createKWeightMeter,
+  applyLookaheadLimiter,
+  masterToLufs,
   normalizeAndPolish,
 } from './sfx/dsp.js';
+export { renderAmbientPad } from './sfx/AmbientPad.js';
 export { RECIPES, RECIPE_META } from './sfx/recipes.js';
 export {
   renderSound,

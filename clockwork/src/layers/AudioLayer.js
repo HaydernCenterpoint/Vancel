@@ -19,6 +19,7 @@ export class AudioLayer {
     this._triggered = new Set();
     this._lastT = -1;
     this._nextId = 1;
+    this._variationCounters = new Map();
   }
 
   _cacheKey(name, opts) {
@@ -55,7 +56,16 @@ export class AudioLayer {
    */
   addCue(name, at, opts = {}) {
     const cleanName = stripSoundExt(name);
-    const seed = opts.seed ?? 1;
+    // Anti-repetition: cues without an explicit seed get a per-name rotating
+    // variation so repeated events are never identical physical takes (each seed
+    // is a different strike point / detune / contact time). Deterministic per
+    // registration order; pin `seed` to force a specific take.
+    let seed = opts.seed;
+    if (seed == null) {
+      const count = (this._variationCounters.get(cleanName) || 0) + 1;
+      this._variationCounters.set(cleanName, count);
+      seed = count;
+    }
     const normalizedOpts = {
       volume: opts.volume ?? 0.75,
       pitch: opts.pitch ?? null,
@@ -258,7 +268,7 @@ export function sfx(target, name, at, opts = {}) {
       dur: opts.dur ?? null,
       apex: opts.apex ?? null,
       align: opts.align ?? 'start',
-      seed: opts.seed ?? 1,
+      seed: opts.seed ?? null,
     };
     target._sfxCues.push(cue);
     if (target._audioLayer && typeof target._audioLayer.addCue === 'function') {

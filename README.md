@@ -48,7 +48,7 @@
 ```text
 Vancel/
 ├── assets/        # Vancel brand emblem (vancel-logo.png & vancel-logo.svg)
-├── clockwork/     # Zero-build ES-module 2D/3D canvas animation engine + SoundForge v2 physical SFX
+├── clockwork/     # Zero-build ES-module 2D/3D canvas animation engine + SoundForge v3 physical SFX
 ├── geo-sound/     # TypeScript procedural geometry sound engine (Three.js + Rapier.js + Anime.js v5 + Tone.js)
 ├── demo/          # Flagship English demo video (pi-v5-en-demo.mp4) and preview images
 ├── package.json   # Root workspace scripts
@@ -59,9 +59,10 @@ Both packages live as sibling directories because `clockwork` imports compiled `
 
 ### What's Inside
 
-- **`clockwork/` (Clockwork v5 + SoundForge v2)**
+- **`clockwork/` (Clockwork v5 + SoundForge v3)**
   - **Engine Architecture**: `Spring` solver (`SPRING_PRESETS`, velocity/duration-driven springs), `Color` (`oklab` / `oklch` perceptual color mixing &amp; multi-stop gradients), `Stagger` (grid/index/random stagger distributions), `Adapter` (universal target property &amp; Three.js/canvas adapters), deterministic `Timeline`, `Camera`, `Mobject`, 2-bone IK `Stickman`, and kinetic `effects/text.js`.
-  - **SoundForge v2 (`clockwork/src/sfx/`)**: Pure-JS 48 kHz physical-modeling synthesizer, `SoundBank`, `BeatGrid`, `ProceduralTrack`, `AmbientPad`, multi-track `Mixer`, and ITU-R BS.1770 acoustic QA audit (`tests/sfx.test.mjs`).
+  - **SoundForge v3 (`clockwork/src/sfx/`)**: Pure-JS 48 kHz physical-modeling synthesizer, `SoundBank`, `BeatGrid`, `ProceduralTrack`, generative-melody `AmbientPad` v3, multi-track `Mixer` with built-in lookahead limiter mastering to `-13.5 LUFS` / TP `-1.0 dBTP`, anti-repetition cue variation, 27 tactile presets, and ITU-R BS.1770 acoustic QA including loudness-range & true-peak measurement plus median-channel signature gates (`tests/sfx.test.mjs`, `tests/median-signature.test.mjs`). Proof render: `node clockwork/scripts/render-median-demo.mjs`.
+  - **New in v1.1**: `mobject/Morph.js` 3Blue1Brown-style shape morphing (arc-length resampling + minimal-displacement ring alignment) and `drawOdometer` rolling mechanical digit counter in `effects/text.js`.
   - **Scenes (`clockwork/scenes/`)**: Includes `pi-v5-en.js`, `pi-median-en.js`, `clockwork-v5-showcase.js`, `sound-v2-demo-60s.js`, `stickman-showcase-20s.js`, `demo-showcase.js`, and `zero-factorial.js`.
 - **`geo-sound/` (`@clockwork/geo-sound`)**
   - Physical modal &amp; aero/foley synthesis (`src/physical/*`), `collision-synth` metallic spectra, `ZzFX`, 8 geometric interactions, 7 physical materials, pentatonic pitch quantization, real-time `Tone.js` 3D spatial audio, and offline 48 kHz WAV export.

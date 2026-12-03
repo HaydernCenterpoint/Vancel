@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { DEFAULT_SR, clamp, measureAndAudit } from './dsp.js';
+import { DEFAULT_SR, clamp, masterToLufs, measureAndAudit } from './dsp.js';
 import { renderSound, encodeWav, stripSoundExt } from './SoundBank.js';
 
 export function readWavFile(wavPath, targetSr = DEFAULT_SR) {
@@ -101,10 +101,17 @@ export function mixTimeline({
   const cache = new Map();
   const resolvedCues = [];
   let maxEnd = 0;
+  const variationCounters = new Map();
 
   for (const cue of cues) {
     const cleanName = stripSoundExt(cue.name);
-    const seed = cue.seed ?? 1;
+    // Anti-repetition: rotate a variation seed per repeated unnamed take.
+    let seed = cue.seed;
+    if (seed == null) {
+      const count = (variationCounters.get(cleanName) || 0) + 1;
+      variationCounters.set(cleanName, count);
+      seed = count;
+    }
     const key = JSON.stringify([cleanName, seed, cue.dur ?? null, cue.apex ?? null, cue.pitch ?? null, cue.note ?? null, cue.pan ?? 0, sr]);
     let rendered = cache.get(key);
     if (!rendered) {
@@ -372,6 +379,9 @@ export function mixVoiceoverMaster({
   sfxGain = 0.42,
   geoGain = 0.48,
   ceilingDb = -2.0,
+  /** When set (e.g. -13.5), master the bus to this integrated LUFS with the
+   * built-in lookahead limiter instead of plain ceiling normalization. */
+  targetLufs = null,
 } = {}) {
   const n =
     duration != null
@@ -489,19 +499,37 @@ export function mixVoiceoverMaster({
     }
   }
 
-  let maxAbs = 0;
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(Math.abs(busL[i]), Math.abs(busR[i]));
-    if (a > maxAbs) maxAbs = a;
-  }
+  let outL;
+  let outR;
+  let masterInfo = null;
+  if (targetLufs != null && Number.isFinite(Number(targetLufs))) {
+    const mastered = masterToLufs(busL, busR, sr, {
+      targetLufs: Number(targetLufs),
+      ceilingDb: Math.min(ceilingDb, -1.0),
+    });
+    outL = mastered.left;
+    outR = mastered.right;
+    masterInfo = {
+      gainDb: mastered.gainDb,
+      lufs_i: mastered.lufs_i,
+      tp_dbfs: mastered.tp_dbfs,
+      targetLufs: Number(targetLufs),
+    };
+  } else {
+    let maxAbs = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(Math.abs(busL[i]), Math.abs(busR[i]));
+      if (a > maxAbs) maxAbs = a;
+    }
 
-  const ceilingLin = Math.pow(10, ceilingDb / 20);
-  const scale = maxAbs > ceilingLin ? ceilingLin / maxAbs : 1.0;
-  const outL = new Float32Array(n);
-  const outR = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    outL[i] = busL[i] * scale;
-    outR[i] = busR[i] * scale;
+    const ceilingLin = Math.pow(10, ceilingDb / 20);
+    const scale = maxAbs > ceilingLin ? ceilingLin / maxAbs : 1.0;
+    outL = new Float32Array(n);
+    outR = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      outL[i] = busL[i] * scale;
+      outR[i] = busR[i] * scale;
+    }
   }
   outL[0] = 0;
   outR[0] = 0;
@@ -516,6 +544,7 @@ export function mixVoiceoverMaster({
     audit,
     resolvedCues: sfx?.resolvedCues ?? [],
     speechSeparationDb,
+    mastering: masterInfo,
   };
 }
 
