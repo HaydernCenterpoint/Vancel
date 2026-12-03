@@ -378,6 +378,30 @@ export function measureLoudnessRange(left, right, sr = DEFAULT_SR) {
  * catching inter-sample peaks invisible to the sample peak. Approximation within
  * ~0.2 dB of a full polyphase oversampler; deterministic and dependency-free.
  */
+// Precomputed 4x polyphase windowed-sinc FIR kernels (12 taps/phase, Kaiser/Hann-windowed)
+// for ITU-R BS.1770-4 true-peak reconstruction without HF under-reading at fs/4 (12 kHz @ 48 kHz).
+const TP_HALF = 6; // 12 taps: offsets [-5 .. +6]
+const TP_KERNELS = (() => {
+  const kernels = [];
+  for (let phase = 1; phase < 4; phase++) {
+    const frac = phase / 4;
+    const taps = new Float64Array(TP_HALF * 2);
+    let sum = 0;
+    for (let m = 0; m < TP_HALF * 2; m++) {
+      const k = m - (TP_HALF - 1); // -5..+6
+      const x = frac - k;
+      const sinc = Math.abs(x) < 1e-12 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
+      // Hann window across [-TP_HALF, +TP_HALF]
+      const w = 0.5 * (1 + Math.cos((Math.PI * x) / TP_HALF));
+      taps[m] = sinc * w;
+      sum += taps[m];
+    }
+    for (let m = 0; m < taps.length; m++) taps[m] /= sum;
+    kernels.push(taps);
+  }
+  return kernels;
+})();
+
 export function measureTruePeak(left, right, sr = DEFAULT_SR) {
   const n = Math.min(left.length, right.length);
   if (n <= 0) return -240;
@@ -387,25 +411,20 @@ export function measureTruePeak(left, right, sr = DEFAULT_SR) {
       const a = Math.abs(buf[i]);
       if (a > peak) peak = a;
     }
-    // Only oversample neighborhoods near local maxima to stay O(n).
-    for (let i = 1; i < n - 2; i++) {
-      const a1 = Math.abs(buf[i]);
-      if (a1 < peak * 0.9 && a1 < Math.pow(10, -3 / 20)) continue;
-      if (Math.abs(buf[i]) < Math.abs(buf[i - 1]) && Math.abs(buf[i]) < Math.abs(buf[i + 1])) continue;
-      const p0 = buf[i - 1];
-      const p1 = buf[i];
-      const p2 = buf[i + 1];
-      const p3 = buf[i + 2];
-      for (let k = 1; k < 4; k++) {
-        const t = k / 4;
-        const t2 = t * t;
-        const t3 = t2 * t;
-        const v =
-          p1 +
-          0.5 *
-            (t * (p2 - p0) +
-              t2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) +
-              t3 * (3 * (p1 - p2) + p3 - p0));
+    // Oversample neighborhoods near local peaks with 4x 12-tap windowed-sinc FIR.
+    // Threshold uses 0.55 * peak so 12 kHz bursts whose discrete samples sit at 0.707
+    // of the true inter-sample peak are always reconstructed accurately.
+    const floorLin = Math.pow(10, -6 / 20);
+    for (let i = 0; i < n - 1; i++) {
+      const a1 = Math.max(Math.abs(buf[i]), Math.abs(buf[i + 1]));
+      if (a1 < peak * 0.55 && a1 < floorLin) continue;
+      for (let p = 0; p < 3; p++) {
+        const taps = TP_KERNELS[p];
+        let v = 0;
+        for (let m = 0; m < taps.length; m++) {
+          const idx = i + m - (TP_HALF - 1);
+          if (idx >= 0 && idx < n) v += buf[idx] * taps[m];
+        }
         const av = Math.abs(v);
         if (av > peak) peak = av;
       }
