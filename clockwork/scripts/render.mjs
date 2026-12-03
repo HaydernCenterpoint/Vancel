@@ -226,7 +226,7 @@ async function main() {
           duration,
           sr: 48000,
           ambientDb: ambient?.db ?? -23,
-          sfxGain: 0.44,
+          sfxGain: ambient?.sfxGain ?? 0.44,
           geoGain: 0.52,
           ceilingDb: ambient?.targetLufs != null ? -1.0 : -2.0,
           targetLufs: ambient?.targetLufs ?? null,
