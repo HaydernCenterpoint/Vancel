@@ -1,6 +1,6 @@
 {
   "name": "@clockwork/geo-sound",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reusable Procedural Geometry Sound Engine using TypeScript, Three.js, Rapier.js, Tone.js, Collision Synth, @audio/synth-modal, ZzFX, and Anime.js.",
   "type": "module",
   "main": "./dist/index.js",

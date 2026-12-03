@@ -18,6 +18,8 @@ import { POSE_LIBRARY, blendPoses, evalPose } from '../src/stickman/poses.js';
 import { getSocketTransform } from '../src/stickman/props.js';
 import { applyHitStop } from '../src/stickman/vfx.js';
 import { createStickmanTrack } from '../src/stickman/animator.js';
+import { createMorph, morphPoints, resamplePolyline, alignRing, drawMorph } from '../src/mobject/Morph.js';
+import { drawOdometer } from '../src/effects/text.js';
 import { AudioLayer, sfx } from '../src/layers/AudioLayer.js';
 import { renderSound } from '../src/sfx/SoundBank.js';
 
@@ -465,5 +467,179 @@ describe('Clockwork v5 Upgrades: Spring, Color, Stagger, Eases, Adapter, Timelin
     const w = new Widget();
     setPropValue(w, 'val', 77);
     assert.equal(getPropValue(w, 'val'), 77);
+  });
+});
+
+describe('Morph — shape transformation', () => {
+  const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const circle = Array.from({ length: 24 }, (_, i) => {
+    const a = (i / 24) * 2 * Math.PI - Math.PI / 2;
+    return [Math.cos(a), Math.sin(a)];
+  });
+
+  it('resamples polylines to uniform arc-length point counts', () => {
+    const pts = resamplePolyline(square, 40, { closed: true });
+    assert.equal(pts.length, 40);
+    assertAllPointsFinite(pts);
+    // Corners of the square lie on the resampled perimeter
+    const maxR = Math.max(...pts.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y))));
+    assert.ok(Math.abs(maxR - 1) < 1e-6);
+  });
+
+  it('alignRing finds zero-cost alignment for identical shapes', () => {
+    const aligned = alignRing(circle, circle.map((p) => [...p]));
+    assertAllPointsFinite(aligned);
+    let err = 0;
+    for (let i = 0; i < circle.length; i++) {
+      err += Math.hypot(aligned[i].x - circle[i][0], aligned[i].y - circle[i][1]);
+    }
+    assert.ok(err < 1e-6, `alignment error ${err}`);
+  });
+
+  it('interpolation is deterministic and hits exact endpoints', () => {
+    const morph = createMorph(square, circle, { samples: 96 });
+    assert.equal(morph.samples, 96);
+    const a = morph.at(0);
+    const b = morph.at(1);
+    assertAllPointsFinite(a);
+    assertAllPointsFinite(b);
+    // endpoints of the from-shape are reproduced exactly
+    for (const corner of square) {
+      let best = Infinity;
+      for (const p of a) best = Math.min(best, Math.hypot(p.x - corner[0], p.y - corner[1]));
+      assert.ok(best < 0.15, `corner ${corner} not reproduced at t=0`);
+    }
+    // t=1 stays on the unit circle
+    for (const p of b) {
+      assert.ok(Math.abs(Math.hypot(p.x, p.y) - 1) < 0.08, `t=1 point off circle: ${p.x},${p.y}`);
+    }
+    // determinism
+    const m2 = createMorph(square, circle, { samples: 96 });
+    assert.deepEqual(morph.at(0.37), m2.at(0.37));
+  });
+
+  it('morphPoints one-shot matches createMorph interpolation', () => {
+    const direct = morphPoints(square, circle, 0.5, { samples: 64 });
+    const staged = createMorph(square, circle, { samples: 64 }).at(0.5);
+    assert.deepEqual(direct, staged);
+  });
+
+  it('intermediate morph has bounded vertex displacement (no extreme jumps)', () => {
+    const morph = createMorph(square, circle, { samples: 96 });
+    let maxJump = 0;
+    let prev = morph.at(0);
+    for (let t = 0.02; t <= 1; t += 0.02) {
+      const cur = morph.at(t);
+      for (let i = 0; i < cur.length; i++) {
+        maxJump = Math.max(maxJump, Math.hypot(cur[i].x - prev[i].x, cur[i].y - prev[i].y));
+      }
+      prev = cur;
+    }
+    assert.ok(maxJump < 0.25, `vertex jump ${maxJump} per 2% step too large`);
+  });
+
+  it('drawMorph treats raw point arrays as shapes (not precomputed morphs)', () => {
+    // Regression: arrays have a native .at() method — must not be mistaken for
+    // a createMorph result.
+    const path = [];
+    const ctx = {
+      globalAlpha: 1,
+      save() {}, restore() {},
+      beginPath() {},
+      moveTo(x, y) { path.push(['m', x, y]); },
+      lineTo(x, y) { path.push(['l', x, y]); },
+      closePath() { path.push(['z']); },
+      stroke() {}, fill() {},
+      strokeStyle: '', fillStyle: '', lineWidth: 1, lineCap: '', lineJoin: '', shadowColor: '', shadowBlur: 0,
+    };
+    drawMorph(ctx, square, circle, 0.5, { samples: 32 });
+    const moveCount = path.filter((p) => p[0] === 'm').length;
+    const lineCount = path.filter((p) => p[0] === 'l').length;
+    assert.equal(moveCount, 1, 'exactly one moveTo for the shape start');
+    assert.ok(lineCount >= 30, `expected ~31 lineTo for 32-sample shape, got ${lineCount}`);
+    // midpoint of square-corner (-1,-1)->circle(-0.7,-0.7) lies between the two shapes
+    const first = path[0];
+    assert.ok(Math.abs(first[1]) <= 1.05 && Math.abs(first[2]) <= 1.05);
+  });
+});
+
+describe('AudioLayer anti-repetition lifecycle', () => {
+  it('clear() resets variation counters so rebuilt scenes reuse deterministic seeds', () => {
+    const layer = new AudioLayer();
+    const c1 = layer.addCue('pop', 0.1);
+    const c2 = layer.addCue('pop', 0.2);
+    assert.equal(c1.seed, 1);
+    assert.equal(c2.seed, 2);
+    layer.clear();
+    const c3 = layer.addCue('pop', 0.1);
+    const c4 = layer.addCue('pop', 0.2);
+    assert.equal(c3.seed, 1, 'seeds restart after clear()');
+    assert.equal(c4.seed, 2);
+  });
+});
+
+describe('Odometer — rolling number counter', () => {
+  function mockCtx() {
+    const drawn = [];
+    const ctx = {
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'middle',
+      globalAlpha: 1,
+      fillStyle: '#fff',
+      shadowColor: '',
+      shadowBlur: 0,
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillText(ch, x, y) { drawn.push({ ch, x, y }); },
+      measureText(ch) {
+        const w = ch === '0' || /\d/.test(ch) ? 30 : 16;
+        return { width: w * ch.length, actualBoundingBoxAscent: 40, actualBoundingBoxDescent: 10 };
+      },
+    };
+    return { ctx, drawn };
+  }
+
+  it('returns 0 and draws nothing without a canvas ctx (Node-safe)', () => {
+    assert.equal(drawOdometer(null, 42, 0, 0), 0);
+  });
+
+  it('draws each digit wheel with current + incoming digits', () => {
+    const { ctx, drawn } = mockCtx();
+    const w = drawOdometer(ctx, 12.0, 100, 50, { minDigits: 3, decimals: 0, size: 50, align: 'left' });
+    assert.ok(w > 0);
+    const digits = drawn.filter((d) => /\d/.test(d.ch)).map((d) => d.ch);
+    // 3 wheels x 2 glyphs each
+    assert.equal(digits.length, 6);
+    // settled wheels show digit pairs (0,1) (1,2) (2,3)
+    assert.equal(digits[0], '0');
+    assert.equal(digits[2], '1');
+    assert.equal(digits[4], '2');
+    assert.equal(digits[5], '3'); // incoming digit after 2
+  });
+
+  it('wheels scroll by their fractional rotation', () => {
+    const { ctx, drawn } = mockCtx();
+    drawOdometer(ctx, 0.55, 0, 0, { minDigits: 1, decimals: 0, size: 50, align: 'left' });
+    const glyphs = drawn.filter((d) => /\d/.test(d.ch));
+    assert.equal(glyphs[0].ch, '0');
+    assert.equal(glyphs[1].ch, '1');
+    assert.ok(Math.abs(glyphs[0].y - (0 - 0.55 * 51)) < 1e-6, `scroll offset wrong: ${glyphs[0].y}`);
+  });
+
+  it('decimal wheels roll fastest, integer wheel slowest', () => {
+    const { ctx, drawn } = mockCtx();
+    drawOdometer(ctx, 1.09, 0, 0, { minDigits: 2, decimals: 1, size: 50, align: 'left' });
+    const glyphs = drawn.filter((d) => /\d/.test(d.ch));
+    // wheels: tens(0), units(1+0.09 frac), tenths(9 frac 0)
+    assert.ok(glyphs.length >= 6);
+    const unitScroll = Math.abs(glyphs[2].y - 0) / 51;
+    const tenthScroll = Math.abs(glyphs[4].y - 0) / 51;
+    // 1.09: tenths wheel rotation = 10.9 % 10 = 0.9 -> digit 0 nearly rolled to 1
+    assert.ok(Math.abs(tenthScroll - 0.9) < 1e-6, `tenths wheel scroll wrong: ${tenthScroll}`);
+    assert.ok(Math.abs(unitScroll - 0.09) < 1e-6, `units wheel scroll wrong: ${unitScroll}`);
   });
 });

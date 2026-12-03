@@ -700,3 +700,109 @@ export function drawScramble(ctx, text, x, y, opts = {}) {
   const scrambled = scrambleTextAt(text, opts.progress ?? 1, opts);
   return glyph(ctx, scrambled, x, y, opts);
 }
+
+/**
+ * Mechanical-odometer rolling number counter (median-style counting/probability
+ * scenes). Each digit wheel rotates continuously: wheel `i` (units = 0) turns at
+ * `value / 10^i`, so higher wheels roll slowly and lower wheels spin fast, exactly
+ * like a physical counter. Fully deterministic given `value`.
+ *
+ * Options: `decimals`, `minDigits`, `prefix`, `suffix`, `comma` grouping, `size`,
+ * `weight`, `family` (mono by default), `color`, `align`, `baseline`, `alpha`,
+ * plus all `glyph()` styling extras. Returns total rendered width.
+ */
+export function drawOdometer(ctx, value, x, y, opts = {}) {
+  if (!ctx) return 0;
+  const alpha = clamp(opts.alpha ?? 1, 0, 1);
+  if (alpha <= 0) return 0;
+  const v = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const decimals = Math.max(0, Math.floor(opts.decimals ?? 0));
+  const minDigits = Math.max(1, Math.floor(opts.minDigits ?? 1));
+  const size = opts.size ?? 64;
+
+  const scale = Math.pow(10, decimals);
+  const scaled = Math.abs(v) * scale;
+  const intPart = Math.floor(scaled / scale);
+  const intDigits = Math.max(minDigits, intPart === 0 ? 1 : Math.floor(Math.log10(intPart)) + 1);
+  const wheels = intDigits + decimals;
+
+  ctx.save();
+  ctx.font = buildFont({ ...opts, family: opts.family ?? FONT_MONO });
+  ctx.textAlign = 'left';
+  ctx.textBaseline = opts.baseline ?? 'middle';
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = opts.color ?? '#f2f2f2';
+  if (opts.glow) {
+    ctx.shadowColor = typeof opts.glow === 'string' ? opts.glow : opts.color ?? '#7aa2f7';
+    ctx.shadowBlur = opts.glowBlur ?? 18;
+  }
+
+  const digitW = getMetrics(ctx, '0', size).width * 1.06;
+  const dotW = getMetrics(ctx, '.', size).width;
+  const commaW = getMetrics(ctx, ',', size).width;
+  const cellH = size * 1.02;
+
+  const prefix = opts.prefix ?? '';
+  const suffix = opts.suffix ?? '';
+  const sign = v < 0 ? '-' : '';
+  const prefixW = measureGlyphs(ctx, sign + prefix, opts).width;
+  const commaCount = opts.comma ? Math.floor((intDigits - 1) / 3) : 0;
+  const totalW =
+    prefixW +
+    wheels * digitW +
+    commaCount * commaW +
+    (decimals > 0 ? dotW : 0) +
+    measureGlyphs(ctx, suffix, opts).width;
+
+  let cursor = x;
+  if ((opts.align ?? 'center') === 'center') cursor -= totalW / 2;
+  else if (opts.align === 'right') cursor -= totalW;
+
+  if (sign + prefix) {
+    ctx.fillText(sign + prefix, cursor, y);
+    cursor += prefixW;
+  }
+
+  const wheelDigits = decimals + intDigits;
+  for (let pos = wheelDigits - 1; pos >= 0; pos--) {
+    const power = pos - decimals; // 0 = units wheel
+    const r = (Math.abs(v) / Math.pow(10, power)) % 10;
+    const digit = Math.floor(r) % 10;
+    let frac = r - Math.floor(r);
+    // Optional Geneva-drive carry mode: keep higher wheels cleanly centered at rest
+    // and only roll them during the final 1-tick rollover of the least-significant wheel
+    // (when every lower wheel sits at 9).
+    if (opts.carry && pos > 0) {
+      const carryWindow = Math.pow(10, -pos);
+      const start = 1 - carryWindow;
+      frac = frac > start ? (frac - start) / carryWindow : 0;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cursor, y - cellH / 2, digitW, cellH);
+    ctx.clip();
+    // Increasing value scrolls wheels upward: current digit exits top, next enters bottom.
+    ctx.fillText(String(digit), cursor + digitW / 2 - getMetrics(ctx, String(digit), size).width / 2, y - frac * cellH);
+    ctx.fillText(
+      String((digit + 1) % 10),
+      cursor + digitW / 2 - getMetrics(ctx, String((digit + 1) % 10), size).width / 2,
+      y + (1 - frac) * cellH
+    );
+    ctx.restore();
+    cursor += digitW;
+
+    if (opts.comma && power > 0 && power % 3 === 0) {
+      ctx.fillText(',', cursor, y);
+      cursor += commaW;
+    }
+    if (power === 0 && decimals > 0) {
+      ctx.fillText('.', cursor, y);
+      cursor += dotW;
+    }
+  }
+
+  if (suffix) ctx.fillText(suffix, cursor, y);
+  ctx.restore();
+  return totalW;
+}

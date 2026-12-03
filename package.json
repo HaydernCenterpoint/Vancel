@@ -1,6 +1,6 @@
 {
   "name": "vancel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Vancel monorepo: Clockwork v5 deterministic canvas/math animation engine, SoundForge v2 physical SFX, and @clockwork/geo-sound procedural geometry sound engine.",
   "scripts": {

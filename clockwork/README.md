@@ -1,6 +1,6 @@
-# Clockwork v5 + SoundForge v2 Studio
+# Clockwork v5 + SoundForge v3 Studio
 
-**Clockwork** is a deterministic, zero-build ES-module 2D/3D math &amp; stickman motion engine paired with **SoundForge v2**, a pure-JS 48 kHz physical-modeling SFX synthesizer, procedural bed composer, and broadcast-safe (`-14.0 LUFS`) mastering pipeline.
+**Clockwork** is a deterministic, zero-build ES-module 2D/3D math &amp; stickman motion engine paired with **SoundForge v3**, a pure-JS 48 kHz physical-modeling SFX synthesizer, generative melodic bed composer, and broadcast-safe mastering pipeline calibrated to the YouTube-education reference (`-13.5 LUFS` integrated, true peak `<= -1.0 dBTP`).
 
 ---
 
@@ -27,8 +27,8 @@ clockwork/
 │   ├── Adapter.js              # Target property & coordinate/Three.js adapters
 │   ├── Hud.js                  # Interactive transport, bezier inspector, SFX meter
 │   ├── palette.js              # Median Obsidian palette & typography tokens
-│   ├── effects/                # text.js (typing, reel, math), hammer.js (smear)
-│   ├── mobject/                # Mobject.js, Shapes.js, Graph.js, Cube3D.js
+│   ├── effects/                # text.js (typing, reel, math, drawOdometer), hammer.js (smear)
+│   ├── mobject/                # Mobject.js, Morph.js (shape transform), Shapes.js, Graph.js, Cube3D.js
 │   ├── stickman/               # brush.js (safe bentPath), Stickman.js (2-bone IK), props.js, vfx.js
 │   ├── layers/                 # AudioLayer.js, SubtitleLayer.js
 │   └── sfx/                    # dsp.js, recipes.js, geoSound.js, SoundBank.js, BeatGrid.js,
@@ -37,13 +37,15 @@ clockwork/
 │   ├── dev-server.mjs          # Zero-dep static HTTP server (127.0.0.1:4173) + /geo-sound mount
 │   ├── render.mjs              # Headless Chrome -> JPEG pipe -> FFmpeg MP4 / 4x4 sheet
 │   ├── generate-sfx-pack.mjs   # Renders SFX presets + variations + manifest.json
+│   ├── render-median-demo.mjs  # 40s median-signature proof soundtrack + acoustic report
 │   ├── sound-lab.mjs           # SoundForge v2 benchmark & lab CLI
 │   ├── build-pi-v5-vo.py       # Optional Edge-TTS neural voiceover builder for pi-v5-en
 │   ├── build-pi-median-vo.py   # Optional Edge-TTS neural voiceover builder for pi-median-en
 │   └── import-earshot.py       # Optional Earshot Python bridge
 └── tests/
-    ├── engine.test.mjs         # Timeline, Spring, OKLab/OKLCH, Stagger, Adapter, and Stickman tests
-    └── sfx.test.mjs            # ITU-R BS.1770 acoustic QA & SoundForge synthesis tests
+    ├── engine.test.mjs         # Timeline, Spring, OKLab/OKLCH, Stagger, Adapter, Morph, Odometer, Stickman tests
+    ├── sfx.test.mjs            # ITU-R BS.1770 acoustic QA & SoundForge synthesis tests
+    └── median-signature.test.mjs # Median-channel loudness/coverage/density QA gates
 ```
 
 ---
@@ -124,17 +126,29 @@ All presets synthesize at **48 kHz stereo** with physical modal/aerodynamic mode
 
 | Family | Presets |
 |---|---|
-| **Tactile &amp; UI** | `key-tap`, `tick`, `clock-tick`, `snap`, `reel-click`, `pop`, `pop-soft` |
+| **Tactile &amp; UI** | `key-tap`, `tick`, `clock-tick`, `snap`, `reel-click`, `pop`, `pop-soft`, `place-soft`, `bubble-rise` |
 | **Motion &amp; Impact** | `whoosh` (`apex`), `whoosh-big` (`apex`), `swish`, `hammer-hit`, `strike-slash` |
-| **Drawing &amp; Rig** | `draw-stroke`, `step`, `jump`, `land` |
-| **Musical &amp; Emphasis** | `chime` (`note`/`pitch`), `chord-reveal` (`note`), `sub-drop`, `riser`, `error-buzz` |
+| **Drawing &amp; Rig** | `draw-stroke`, `step`, `jump`, `land`, `chalk-write`, `erase-rub`, `paper-slide` |
+| **Musical &amp; Emphasis** | `chime` (`note`/`pitch`), `chord-reveal` (`note`), `sub-drop`, `riser`, `error-buzz`, `swell-emphasis` (`apex`) |
 
-Use `align: 'apex'` on `whoosh`, `whoosh-big`, or `riser` so peak acoustic energy lands on the exact visual impact timestamp `at`:
+Repeated unnamed cues automatically rotate physical-take variation seeds (anti-repetition round-robin), so a stream of `pop`s never plays the exact same take twice. Pin a take explicitly with `seed` to opt out.
+
+Use `align: 'apex'` on `whoosh`, `whoosh-big`, `riser`, or `swell-emphasis` so peak acoustic energy lands on the exact visual impact timestamp `at`:
 
 ```js
 sfx(tl, 'whoosh', 2.4, { align: 'apex', dur: 0.4 });
 sfx(tl, 'hammer-hit', 2.4);
 ```
+
+---
+
+## SoundForge v3: Median-Calibrated Mastering & Melodic Beds
+
+`mixVoiceoverMaster({ ..., targetLufs: -13.5 })` masters the bus to the YouTube-education loudness reference with a built-in pure-JS lookahead limiter (5 ms sliding-window minimum, slow release, hard per-sample safety, 0.35 dB inter-sample margin) — no ffmpeg/sox needed. The acoustic audit (`measureAndAudit`) now also reports `lra_lu` (BS.1770-4 Annex 1 loudness range) and `tp_dbfs` (4x-oversampled true peak); `masterToLufs` iterates gain + limiting until integrated loudness lands within 0.1 LU of target.
+
+`renderAmbientPad({ ..., melody: true })` (default) layers a generative melodic line over the chord drone: sparse felt-glass bell phrases in the key scale, humanized timing jitter, stepwise random-walk motion resolving onto the current chord root — the beatless, deep-sub-bass + sparse-melody signature of top math-explainer channels. `melody: false` reproduces the v2 behavior exactly.
+
+`tests/median-signature.test.mjs` codifies the reference signature measured from the `@median-lab` channel as QA gates: integrated loudness `-13.5 ± 0.4 LUFS`, true peak `<= -0.9 dBTP`, tight loudness range, `>= 90%` audio coverage, `>= 30` tactile events/minute, and `>= 15 dB` narration-to-bed separation. `node scripts/render-median-demo.mjs` renders a 40 s proof soundtrack (`demo/median-signature-demo.wav`) and prints its measured signature next to the reference numbers.
 
 ---
 

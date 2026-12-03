@@ -116,6 +116,12 @@ export const RECIPE_META = {
   jump: meta('jump', 'foley', 'Take-off: sole push/scuff, clothing rustle, body air movement', 0.3),
   land: meta('land', 'foley', 'Two-foot landing: staggered heel impacts, body thump into floor, cloth', 0.4),
   'error-buzz': meta('error-buzz', 'ui', 'Electromechanical buzzer: armature hammering a brass plate at mains rate', 0.24, { fadeInMs: 1.5, fadeOutMs: 10 }),
+  'chalk-write': meta('chalk-write', 'foley', 'Chalk stick writing on a slate board: brittle stick-slip with board resonance and occasional squeak', 0.5, { fadeInMs: 2, fadeOutMs: 12 }),
+  'erase-rub': meta('erase-rub', 'foley', 'Felt eraser rubbing a board: broad soft friction with cloth body, strongly damped highs', 0.6, { fadeInMs: 3, fadeOutMs: 14 }),
+  'paper-slide': meta('paper-slide', 'foley', 'Paper sheet sliding across a desk: light fibre grit with airy top-end', 0.35, { fadeInMs: 2, fadeOutMs: 10 }),
+  'place-soft': meta('place-soft', 'impact', 'Object gently set down: seating slide, low body thump, tiny settle rattle, cloth touch', 0.35),
+  'swell-emphasis': meta('swell-emphasis', 'tonal', 'Warm tonal emphasis swell: reversed felt-bell bloom rising into a soft tuned-bar accent at apex', 1.2, { supportsApex: true, fadeInMs: 4, fadeOutMs: 24 }),
+  'bubble-rise': meta('bubble-rise', 'ui', 'Ascending Minnaert bubble cluster for group/list appearances (3-5 rising pops)', 0.5, { fadeInMs: 1, fadeOutMs: 8 }),
 };
 
 // ---------------------------------------------------------------------------
@@ -343,5 +349,117 @@ export const RECIPES = {
     const dur = Math.max(0.06, opts.dur ?? RECIPE_META['error-buzz'].defaultDur);
     const mono = P.buzzer({ ...c, dur, rate: 116 * c.rng.range(0.99, 1.01), f0: 880 * pitchMul(opts, 440, 0.5, 2) });
     return fitDuration(place(mono, opts, { sr: c.sr, room: 'booth', wet: 0.08, seed: opts.seed }), null);
+  },
+
+  'chalk-write': (opts = {}) => {
+    const c = ctx(opts, 22);
+    const dur = Math.max(0.1, opts.dur ?? RECIPE_META['chalk-write'].defaultDur);
+    const pm = pitchMul(opts, 440, 0.5, 2);
+    const st = P.createStereo(dur + 0.3, c.sr);
+    // Brittle chalk stick-slip on a hard board; slow hand-writing speed profile.
+    const stroke = P.scrape({
+      ...c, material: 'stone', surface: 'desk', f0: 1250 * pm, dur,
+      speed: speedProfile(0.55, dur, { accel: 0.12, wobble: 0.3, rng: c.rng }),
+      normal: 0.85, slipHz: 640 * pm,
+    });
+    layer(st, stroke, 0.005);
+    // Board body resonance humming under the stroke.
+    layer(st, P.impact({ ...c, material: 'wood', f0: 218 * pm, force: 0.22, striker: 'felt', damping: 1.1, click: 0, rattle: 0 }), 0.004, 0.4);
+    // Occasional chalk squeak partial near the end of the stroke.
+    if (c.rng() < 0.6) {
+      layer(st, P.impact({ ...c, material: 'glass', f0: 2350 * pm * c.rng.range(0.96, 1.06), force: 0.12, striker: 'stone', damping: 2.2, click: 0 }), dur * c.rng.range(0.45, 0.8), 0.3);
+    }
+    const out = balance(P.applyRoom(st, { preset: 'booth', wet: 0.08, seed: opts.seed }), opts.pan);
+    return fitDuration(out, opts.dur != null ? dur : null);
+  },
+
+  'erase-rub': (opts = {}) => {
+    const c = ctx(opts, 23);
+    const dur = Math.max(0.12, opts.dur ?? RECIPE_META['erase-rub'].defaultDur);
+    const pm = pitchMul(opts, 440, 0.5, 2);
+    const st = P.createStereo(dur + 0.25, c.sr);
+    // Two-stroke rub: forward then slightly weaker return, like wiping a board.
+    const rubSpeed = (t) => {
+      const u = clamp(t / dur, 0, 1);
+      const isReturn = u >= 0.5;
+      const strokeU = isReturn ? (u - 0.5) * 2 : u * 2;
+      const mag = isReturn ? 0.72 : 1;
+      return Math.max(0, 1.1 * mag * Math.sin(Math.PI * strokeU));
+    };
+    layer(st, P.scrape({
+      ...c, material: 'felt', surface: 'desk', f0: 480 * pm, dur,
+      speed: rubSpeed, normal: 0.7, slipHz: 150,
+    }), 0.005);
+    layer(st, P.cloth({ ...c, dur: dur * 0.9, intensity: 0.55 }), 0.01, 0.55);
+    const out = balance(P.applyRoom(st, { preset: 'booth', wet: 0.07, seed: opts.seed }), opts.pan);
+    return fitDuration(out, opts.dur != null ? dur : null);
+  },
+
+  'paper-slide': (opts = {}) => {
+    const c = ctx(opts, 24);
+    const dur = Math.max(0.1, opts.dur ?? RECIPE_META['paper-slide'].defaultDur);
+    const pm = pitchMul(opts, 440, 0.5, 2);
+    const st = P.createStereo(dur + 0.2, c.sr);
+    layer(st, P.scrape({
+      ...c, material: 'paper', surface: 'desk', f0: 1050 * pm, dur,
+      speed: speedProfile(1.35, dur, { accel: 0.2, wobble: 0.22, rng: c.rng }),
+      normal: 0.32, slipHz: 210,
+    }), 0.004);
+    layer(st, P.cloth({ ...c, dur: dur * 0.55, intensity: 0.28 }), dur * 0.12, 0.3);
+    const out = balance(P.applyRoom(st, { preset: 'booth', wet: 0.08, seed: opts.seed }), opts.pan);
+    return fitDuration(out, opts.dur != null ? dur : null);
+  },
+
+  'place-soft': (opts = {}) => {
+    const c = ctx(opts, 25);
+    const pm = pitchMul(opts, 440, 0.5, 2);
+    const st = P.createStereo(0.55, c.sr);
+    layer(st, P.settle({ ...c, material: 'wood', partner: 'desk', f0: 245 * pm * c.rng.range(0.95, 1.05), force: 0.4 }), 0.002);
+    layer(st, P.impact({ ...c, material: 'floor', f0: 96 * pm, force: 0.32, striker: 'flesh', damping: 1.7, click: 0 }), 0.006, 0.55);
+    layer(st, P.cloth({ ...c, dur: 0.14, intensity: 0.22 }), 0.001, 0.35);
+    const out = balance(P.applyRoom(st, { preset: 'studio', wet: 0.1, seed: opts.seed }), opts.pan);
+    return fitDuration(out, opts.dur);
+  },
+
+  'swell-emphasis': (opts = {}) => {
+    const c = ctx(opts, 26);
+    const dur = Math.max(0.4, opts.dur ?? RECIPE_META['swell-emphasis'].defaultDur);
+    const apex = opts.apex != null ? clamp(Number(opts.apex), 0.05, dur - 0.02) : dur * 0.72;
+    const f0 = resolveHz(opts, 'A3');
+    // Bloom: a felt-struck tuned bar reversed so its bloom peaks exactly at apex.
+    const bloom = P.impact({
+      ...c, material: 'steelBar', f0, force: 0.5, striker: 'felt',
+      tuned: [[1, 1], [3.99, 0.28], [9.95, 0.07]], detune: 0.0015, damping: 2.0, click: 0.015, dur: Math.min(2.4, apex + 0.15),
+    });
+    const st = P.createStereo(dur + 0.4, c.sr);
+    const revLen = Math.min(bloom.length, Math.round((apex + 0.02) * c.sr));
+    const rev = new Float32Array(revLen);
+    for (let i = 0; i < revLen; i++) {
+      rev[i] = bloom[revLen - 1 - i] * Math.pow(Math.min(1, i / revLen), 0.35);
+    }
+    layer(st, rev, Math.max(0, apex - revLen / c.sr), 0.85);
+    // Soft tuned accent landing on the apex itself.
+    layer(st, P.impact({
+      ...c, material: 'steelBar', f0: f0 * 1.5, force: 0.42, striker: 'felt',
+      tuned: [[1, 1], [3.99, 0.3], [9.95, 0.08]], detune: 0.0012, damping: 3.4, click: 0.02, dur: dur - apex + 0.9,
+    }), apex, 0.8, 0.05);
+    const out = balance(P.applyRoom(st, { preset: 'room', wet: 0.22, seed: opts.seed, keepTail: false }), opts.pan);
+    return fitDuration(out, dur);
+  },
+
+  'bubble-rise': (opts = {}) => {
+    const c = ctx(opts, 27);
+    const count = 3 + Math.floor(c.rng() * 3);
+    const pm = pitchMul(opts, 440, 0.5, 2);
+    const st = P.createStereo(0.8, c.sr);
+    let t = 0.005;
+    let f0 = 330 * pm * c.rng.range(0.96, 1.04);
+    for (let k = 0; k < count; k++) {
+      layer(st, P.bubble({ ...c, f0, rise: c.rng.range(0.14, 0.22), amp: 0.8 }), t, 0.75 - k * 0.06, clamp((c.rng() - 0.5) * 0.3, -0.2, 0.2));
+      t += c.rng.range(0.05, 0.085);
+      f0 *= 1.13 + c.rng() * 0.08;
+    }
+    const out = balance(P.applyRoom(st, { preset: 'booth', wet: 0.09, seed: opts.seed }), opts.pan);
+    return fitDuration(out, opts.dur);
   },
 };
