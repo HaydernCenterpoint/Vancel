@@ -22,13 +22,13 @@ const CHROME_PATH =
 function parseArgs(argv) {
   const opts = {
     scene: 'demo-showcase',
-    fps: 60,
+    fps: null,
     sheet: false,
     out: null,
   };
   for (const arg of argv) {
     if (arg.startsWith('--scene=')) opts.scene = arg.slice('--scene='.length);
-    else if (arg.startsWith('--fps=')) opts.fps = Number(arg.slice('--fps='.length)) || 60;
+    else if (arg.startsWith('--fps=')) opts.fps = Number(arg.slice('--fps='.length)) || null;
     else if (arg === '--sheet') opts.sheet = true;
     else if (arg.startsWith('--out=')) opts.out = arg.slice('--out='.length);
   }
@@ -127,7 +127,8 @@ async function main() {
       if (msg.type() === 'error') console.error('[browser console.error]', msg.text());
     });
 
-    const url = `${baseUrl}/index.html?render=1&scene=${encodeURIComponent(opts.scene)}&fps=${opts.fps}`;
+    const fpsQuery = opts.fps ? `&fps=${opts.fps}` : '';
+    const url = `${baseUrl}/index.html?render=1&scene=${encodeURIComponent(opts.scene)}${fpsQuery}`;
     await page.goto(url, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => Boolean(window.__clockwork && window.__clockwork.ready));
 

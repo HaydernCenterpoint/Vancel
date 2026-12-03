@@ -82,7 +82,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const isRender = params.get('render') === '1';
-    const requestedFps = Number(params.get('fps')) || 60;
+    const requestedFps = Number(params.get('fps')) || null;
     const initialSceneId = SCENES[params.get('scene')] ? params.get('scene') : demoMeta.id;
 
     if (isRender) {
@@ -95,7 +95,7 @@
       width: 1920,
       height: 1080,
       aspect: '16:9',
-      fps: requestedFps,
+      fps: requestedFps || SCENES[initialSceneId].meta.fps || 60,
       duration: SCENES[initialSceneId].meta.duration,
     });
 
