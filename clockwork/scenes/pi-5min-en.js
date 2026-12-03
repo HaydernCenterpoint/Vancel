@@ -1118,7 +1118,7 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
             ctx.save();
             ctx.globalAlpha *= dome3DA;
             const yaw = 0.55 + bodyT * 0.35;
-            const proj = { cx: 960, cy: 530, scale: 310, fov: 6, rotX: 0.58, rotY: yaw };
+            const proj = { cx: 960, cy: 530, scale: 310, fov: 6, pitch: 0.58, yaw };
 
             // Horizontal circular slices (proving circular symmetry!)
             const rings = [0.22, 0.45, 0.72, 1.0, 1.32, 1.65];
