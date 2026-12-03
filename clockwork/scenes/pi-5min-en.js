@@ -1187,6 +1187,7 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
               lineWidth: 4.5,
               glow: M.gold,
               glowBlur: 14,
+              anticlockwise: true,
             });
             const px = ecx + Math.cos(ang) * er;
             const py = ecy - Math.sin(ang) * er;
