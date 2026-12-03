@@ -25,6 +25,9 @@
   <h2>Morph: triangle &rarr; pentagram star (different vertex counts/order)</h2>
   <div class="row" id="morph-row-2"></div>
 
+  <h2>Morph via RAW POINT ARRAYS — one-shot drawMorph(ctx, fromPts, toPts, t) [Array.at regression]</h2>
+  <div class="row" id="morph-row-3"></div>
+
   <h2>drawOdometer — rolling digit wheels</h2>
   <div class="row" id="odo-row"></div>
 
@@ -77,6 +80,21 @@
     for (const t of ts) {
       const ctx = makeCell('morph-row-2', `t=${t.toFixed(2)}`);
       drawMorph(ctx, morph2, null, t, { stroke: '#e5c07b', lineWidth: 3, fill: 'rgba(229,192,123,0.10)', glow: true });
+    }
+
+    // Row 3: RAW point arrays passed straight to drawMorph (one-shot path).
+    // Regression coverage: arrays have a native .at() — before the fix they were
+    // mistaken for precomputed morph objects and rendered BLANK.
+    const rawSq = scalePts(square, 100, 100, 70).map(p => [p.x, p.y]);
+    const rawCirc = scalePts(circle, 100, 100, 78).map(p => [p.x, p.y]);
+    const rawPxCounts = [];
+    for (const t of ts) {
+      const ctx = makeCell('morph-row-3', `raw t=${t.toFixed(2)}`);
+      drawMorph(ctx, rawSq, rawCirc, t, { stroke: '#52b788', lineWidth: 3, fill: 'rgba(82,183,136,0.10)' });
+      const data = ctx.getImageData(0, 0, 200, 200).data;
+      let lit = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 12) lit++;
+      rawPxCounts.push(lit);
     }
 
     // ---------- Odometer row ----------
@@ -159,6 +177,10 @@
     let throwOk = false;
     try { createMorph([], circle); } catch (e) { throwOk = /empty fromPts/.test(e.message); }
     check('createMorph throws descriptive error on empty fromPts', throwOk);
+
+    // 9) raw-array one-shot path actually paints pixels at every t (Array.at regression)
+    check('drawMorph with RAW point arrays paints pixels at all t (not blank)',
+      rawPxCounts.every(n => n > 500), rawPxCounts.join(', '));
 
     const el = document.getElementById('results');
     el.innerHTML = '<b>Assertions:</b><br>' + results.map(r =>
