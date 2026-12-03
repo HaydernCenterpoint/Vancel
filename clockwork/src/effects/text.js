@@ -768,7 +768,12 @@ export function drawOdometer(ctx, value, x, y, opts = {}) {
     const power = pos - decimals; // 0 = units wheel
     const r = (Math.abs(v) / Math.pow(10, power)) % 10;
     const digit = Math.floor(r) % 10;
-    const frac = r - Math.floor(r);
+    let frac = r - Math.floor(r);
+    // Optional Geneva-drive carry mode: keep higher wheels cleanly centered at rest
+    // and only roll them during the final 10% carry of the lower wheel.
+    if (opts.carry && pos > 0) {
+      frac = frac > 0.9 ? (frac - 0.9) * 10 : 0;
+    }
 
     ctx.save();
     ctx.beginPath();

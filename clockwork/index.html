@@ -63,6 +63,7 @@
     import piMedianEn, { meta as piMedianEnMeta } from './scenes/pi-median-en.js';
     import clockworkV5Showcase, { meta as v5Meta } from './scenes/clockwork-v5-showcase.js';
     import piV5En, { meta as piV5Meta } from './scenes/pi-v5-en.js';
+    import pi5MinEn, { meta as pi5MinMeta } from './scenes/pi-5min-en.js';
 
     const SCENES = {
       [demoMeta.id]: { meta: demoMeta, build: demoShowcase },
@@ -76,6 +77,7 @@
       [piMedianEnMeta.id]: { meta: piMedianEnMeta, build: piMedianEn },
       [v5Meta.id]: { meta: v5Meta, build: clockworkV5Showcase },
       [piV5Meta.id]: { meta: piV5Meta, build: piV5En },
+      [pi5MinMeta.id]: { meta: pi5MinMeta, build: pi5MinEn },
     };
 
     const params = new URLSearchParams(window.location.search);

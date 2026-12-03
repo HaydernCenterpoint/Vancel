@@ -47,7 +47,7 @@ function decodeDataUrlToBuffer(dataUrl) {
   return Buffer.from(dataUrl.slice(idx + 1), 'base64');
 }
 
-async function runFfmpegPipe({ fps, sfxWavPath, outPath, totalFrames, renderFrame }) {
+async function runFfmpegPipe({ fps, sfxWavPath, outPath, totalFrames, renderFrame, skipLoudnorm = false }) {
   const args = [
     '-f', 'image2pipe',
     '-vcodec', 'mjpeg',
@@ -61,7 +61,7 @@ async function runFfmpegPipe({ fps, sfxWavPath, outPath, totalFrames, renderFram
     '-c:a', 'aac',
     '-b:a', '192k',
     '-ar', '48000',
-    '-af', 'loudnorm=I=-14.0:TP=-1.5:LRA=6.5',
+    ...(skipLoudnorm ? [] : ['-af', 'loudnorm=I=-14.0:TP=-1.5:LRA=6.5']),
     '-shortest',
     '-y',
     outPath,
@@ -173,6 +173,7 @@ async function main() {
           sr: 48000,
           key: ambient.key || 'D',
           seed: ambient.seed ?? 314159,
+          melody: ambient.melody ?? true,
         });
       }
       finalMix = mixVoiceoverMaster({
@@ -185,7 +186,8 @@ async function main() {
         ambientDb: ambient?.db ?? -23,
         sfxGain: 0.44,
         geoGain: 0.52,
-        ceilingDb: -2.0,
+        ceilingDb: ambient?.targetLufs != null ? -1.0 : -2.0,
+        targetLufs: ambient?.targetLufs ?? null,
       });
     } else if (geoCues.length > 0 || music) {
       const tracks = [];
@@ -286,6 +288,7 @@ async function main() {
         sfxWavPath,
         outPath,
         totalFrames,
+        skipLoudnorm: ambient?.targetLufs != null,
         renderFrame: async (t) => {
           const dataUrl = await page.evaluate((time) => window.__clockwork.renderAt(time), t);
           return decodeDataUrlToBuffer(dataUrl);
