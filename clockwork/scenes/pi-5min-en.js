@@ -553,10 +553,11 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
             glowBlur: 14,
           });
 
-          // Continuous mathematical lower/upper bounds for smooth odometer motion
-          const contN = 6 * Math.pow(2, clamp(stageFloat, 0, 4.5));
-          const lowerBound = contN * Math.sin(Math.PI / contN);
-          const upperBound = contN * Math.tan(Math.PI / contN);
+          // Continuous mathematical lower/upper bounds synced to effSides (6..96), converging to π as n -> ∞
+          const contN = 6 * Math.pow(2, clamp(stageFloat, 0, 4));
+          const infBlend = smoothstep(4.65, 4.95, stageFloat);
+          const lowerBound = lerp(contN * Math.sin(Math.PI / contN), Math.PI, infBlend);
+          const upperBound = lerp(contN * Math.tan(Math.PI / contN), Math.PI, infBlend);
 
           glyph(ctx, 'INSCRIBED LOWER BOUND', px, 365, { size: 20, family: FONT_MONO, color: M.blue });
           drawOdometer(ctx, lowerBound, px, 425, { decimals: 5, minDigits: 1, carry: true, size: 54, color: M.blue });
