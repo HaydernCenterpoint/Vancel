@@ -97,10 +97,10 @@ function buildBuffonNeedles(count = 240, seed = 1777) {
   const rng = mulberry32(seed);
   const needles = [];
   let crossings = 0;
-  // 5 horizontal plank rows, spacing = 1.0 in normalized units; needle length L = 1.0
+  // 5 horizontal plank rows, spacing = 1.0 in normalized units (seams at y = 0,1,2,3,4); needle length L = 1.0
   for (let i = 0; i < count; i++) {
     const x = 0.06 + rng() * 0.88;
-    const y = 0.5 + rng() * 4.0; // across 4 plank bands [0.5 .. 4.5]
+    const y = rng() * 4.0; // across 4 plank bands [0 .. 4]
     const theta = rng() * Math.PI;
     const dy = 0.5 * Math.sin(theta);
     const y1 = y - dy;
@@ -726,7 +726,7 @@ export default function pi5MinEn(player, { t0 = 0 } = {}) {
             const nd = NEEDLES[i];
             if (nd.crosses) crossings++;
             const cx = fx + nd.x * fw;
-            const cy = fy + (nd.y - 0.5) * plankH;
+            const cy = fy + nd.y * plankH;
             const half = plankH * 0.5;
             const dx = Math.cos(nd.theta) * half;
             const dy = Math.sin(nd.theta) * half;
