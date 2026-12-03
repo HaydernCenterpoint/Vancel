@@ -770,9 +770,12 @@ export function drawOdometer(ctx, value, x, y, opts = {}) {
     const digit = Math.floor(r) % 10;
     let frac = r - Math.floor(r);
     // Optional Geneva-drive carry mode: keep higher wheels cleanly centered at rest
-    // and only roll them during the final 10% carry of the lower wheel.
+    // and only roll them during the final 1-tick rollover of the least-significant wheel
+    // (when every lower wheel sits at 9).
     if (opts.carry && pos > 0) {
-      frac = frac > 0.9 ? (frac - 0.9) * 10 : 0;
+      const carryWindow = Math.pow(10, -pos);
+      const start = 1 - carryWindow;
+      frac = frac > start ? (frac - start) / carryWindow : 0;
     }
 
     ctx.save();
