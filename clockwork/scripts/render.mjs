@@ -146,100 +146,6 @@ async function main() {
         (voiceover ? ` | vo=${voiceover}` : '')
     );
 
-    // Mix SFX timeline (+ optional voiceover, beatless AmbientPad, @clockwork/geo-sound, or procedural beat music)
-    const sfxMix = await mixTimeline({ cues, duration, sr: 48000 });
-    let finalMix = sfxMix;
-    let geoMix = null;
-    let musicMix = null;
-    let ambientMix = null;
-
-    if (voiceover) {
-      const voPath = path.resolve(ROOT, voiceover);
-      const voMix = readWavFile(voPath, 48000);
-      if (geoCues.length > 0) {
-        const { renderGeoCues } = await import('../src/sfx/geoSound.js');
-        geoMix = renderGeoCues(geoCues, duration, {
-          seed: 314159,
-          sampleRate: 48000,
-          maxVoicesPerWindow: 64,
-          cooldownMs: 30,
-          reverbWet: 0.22,
-        });
-      }
-      if (ambient) {
-        const { renderAmbientPad } = await import('../src/sfx/AmbientPad.js');
-        ambientMix = renderAmbientPad({
-          duration,
-          sr: 48000,
-          key: ambient.key || 'D',
-          seed: ambient.seed ?? 314159,
-          melody: ambient.melody ?? true,
-        });
-      }
-      finalMix = mixVoiceoverMaster({
-        vo: voMix,
-        ambient: ambientMix,
-        sfx: sfxMix,
-        geo: geoMix,
-        duration,
-        sr: 48000,
-        ambientDb: ambient?.db ?? -23,
-        sfxGain: 0.44,
-        geoGain: 0.52,
-        ceilingDb: ambient?.targetLufs != null ? -1.0 : -2.0,
-        targetLufs: ambient?.targetLufs ?? null,
-      });
-    } else if (geoCues.length > 0 || music) {
-      const tracks = [];
-      if (music) {
-        const startAt = Number(music.startAt) || 0;
-        const musicDur = Math.max(0.5, duration - startAt);
-        const { renderProceduralTrack } = await import('../src/sfx/ProceduralTrack.js');
-        musicMix = renderProceduralTrack({
-          duration: musicDur,
-          sr: 48000,
-          ...music,
-        });
-        tracks.push({ mix: musicMix, gain: music.gain ?? 0.42, offsetSec: startAt });
-      }
-      tracks.push({ mix: sfxMix, gain: music ? 0.68 : 0.74 });
-      if (geoCues.length > 0) {
-        const { renderGeoCues } = await import('../src/sfx/geoSound.js');
-        geoMix = renderGeoCues(geoCues, duration, {
-          seed: 314159,
-          sampleRate: 48000,
-          maxVoicesPerWindow: 64,
-          cooldownMs: 30,
-          reverbWet: 0.22,
-        });
-        tracks.push({ mix: geoMix, gain: music ? 0.92 : 0.88 });
-      }
-      finalMix = blendAudioTracks(tracks, { ceilingDb: -2.0, duration });
-    }
-    const audit = await writeMixWav(sfxWavPath, finalMix);
-    await fs.writeFile(
-      auditPath,
-      JSON.stringify(
-        {
-          scene: opts.scene,
-          duration,
-          fps,
-          musicBpm: music?.bpm ?? null,
-          voiceover,
-          speechSeparationDb: finalMix.speechSeparationDb ?? null,
-          cuesCount: cues.length,
-          geoCuesCount: geoCues.length,
-          geoEventsTriggered: geoMix?.eventCount ?? geoMix?.events?.length ?? 0,
-          audit: audit || finalMix.audit,
-          resolvedCues: finalMix.resolvedCues,
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
-    console.log(`Wrote SFX mix -> ${path.relative(ROOT, sfxWavPath)}`);
-
     if (opts.sheet) {
       const sheetDataUrl = await page.evaluate((dur, totalFps) => {
         const cols = 4;
@@ -281,6 +187,100 @@ async function main() {
       await fs.writeFile(sheetPath, decodeDataUrlToBuffer(sheetDataUrl));
       console.log(`Wrote 4x4 contact sheet -> ${path.relative(ROOT, sheetPath)}`);
     } else {
+      // Mix SFX timeline (+ optional voiceover, beatless AmbientPad, @clockwork/geo-sound, or procedural beat music)
+      const sfxMix = await mixTimeline({ cues, duration, sr: 48000 });
+      let finalMix = sfxMix;
+      let geoMix = null;
+      let musicMix = null;
+      let ambientMix = null;
+
+      if (voiceover) {
+        const voPath = path.resolve(ROOT, voiceover);
+        const voMix = readWavFile(voPath, 48000);
+        if (geoCues.length > 0) {
+          const { renderGeoCues } = await import('../src/sfx/geoSound.js');
+          geoMix = renderGeoCues(geoCues, duration, {
+            seed: 314159,
+            sampleRate: 48000,
+            maxVoicesPerWindow: 64,
+            cooldownMs: 30,
+            reverbWet: 0.22,
+          });
+        }
+        if (ambient) {
+          const { renderAmbientPad } = await import('../src/sfx/AmbientPad.js');
+          ambientMix = renderAmbientPad({
+            duration,
+            sr: 48000,
+            key: ambient.key || 'D',
+            seed: ambient.seed ?? 314159,
+            melody: ambient.melody ?? true,
+          });
+        }
+        finalMix = mixVoiceoverMaster({
+          vo: voMix,
+          ambient: ambientMix,
+          sfx: sfxMix,
+          geo: geoMix,
+          duration,
+          sr: 48000,
+          ambientDb: ambient?.db ?? -23,
+          sfxGain: 0.44,
+          geoGain: 0.52,
+          ceilingDb: ambient?.targetLufs != null ? -1.0 : -2.0,
+          targetLufs: ambient?.targetLufs ?? null,
+        });
+      } else if (geoCues.length > 0 || music) {
+        const tracks = [];
+        if (music) {
+          const startAt = Number(music.startAt) || 0;
+          const musicDur = Math.max(0.5, duration - startAt);
+          const { renderProceduralTrack } = await import('../src/sfx/ProceduralTrack.js');
+          musicMix = renderProceduralTrack({
+            duration: musicDur,
+            sr: 48000,
+            ...music,
+          });
+          tracks.push({ mix: musicMix, gain: music.gain ?? 0.42, offsetSec: startAt });
+        }
+        tracks.push({ mix: sfxMix, gain: music ? 0.68 : 0.74 });
+        if (geoCues.length > 0) {
+          const { renderGeoCues } = await import('../src/sfx/geoSound.js');
+          geoMix = renderGeoCues(geoCues, duration, {
+            seed: 314159,
+            sampleRate: 48000,
+            maxVoicesPerWindow: 64,
+            cooldownMs: 30,
+            reverbWet: 0.22,
+          });
+          tracks.push({ mix: geoMix, gain: music ? 0.92 : 0.88 });
+        }
+        finalMix = blendAudioTracks(tracks, { ceilingDb: -2.0, duration });
+      }
+      const audit = await writeMixWav(sfxWavPath, finalMix);
+      await fs.writeFile(
+        auditPath,
+        JSON.stringify(
+          {
+            scene: opts.scene,
+            duration,
+            fps,
+            musicBpm: music?.bpm ?? null,
+            voiceover,
+            speechSeparationDb: finalMix.speechSeparationDb ?? null,
+            cuesCount: cues.length,
+            geoCuesCount: geoCues.length,
+            geoEventsTriggered: geoMix?.eventCount ?? geoMix?.events?.length ?? 0,
+            audit: audit || finalMix.audit,
+            resolvedCues: finalMix.resolvedCues,
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+      console.log(`Wrote SFX mix -> ${path.relative(ROOT, sfxWavPath)}`);
+
       const totalFrames = Math.max(1, Math.round(duration * fps));
       console.log(`Rendering ${totalFrames} frames -> ${path.relative(ROOT, outPath)}`);
       await runFfmpegPipe({
