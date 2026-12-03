@@ -452,7 +452,7 @@ export default function zeroFactorialEn(player, { t0 = 0 } = {}) {
   sfx(tl, 'chime', findWordTime('s06-empty-product', 'multiplication', 0, 28.0), { note: 'A4', volume: 0.24 });
   sfx(tl, 'chime', findWordTime('s06-empty-product', 'machine', 0, 52.0), { note: 'E4', volume: 0.22 });
   sfx(tl, 'sub-drop', findWordTime('s06-empty-product', 'vanish', 0, 68.0), { volume: 0.24 });
-  sfx(tl, 'chord-reveal', findWordTime('s06-empty-product', 'starting', 0, 74.0), { note: 'D4', volume: 0.26 });
+  sfx(tl, 'chord-reveal', findWordTime('s06-empty-product', 'starting', 1, 74.0), { note: 'D4', volume: 0.26 });
 
   const sc7 = S['s07-conclusion'];
   addSoftChapterCue(sc7);
@@ -1378,10 +1378,10 @@ export default function zeroFactorialEn(player, { t0 = 0 } = {}) {
     const sc = S['s06-empty-product'];
     const tAdd = findWordTime('s06-empty-product', 'add', 0, 12.0) - sc.start;
     const tMul = findWordTime('s06-empty-product', 'multiplication', 0, 26.0) - sc.start;
-    const tPow = findWordTime('s06-empty-product', 'zero', 4, 39.0) - sc.start;
+    const tPow = findWordTime('s06-empty-product', 'wondered', 0, 38.3) - sc.start;
     const tMach = findWordTime('s06-empty-product', 'machine', 0, 52.0) - sc.start;
     const tMach0 = findWordTime('s06-empty-product', 'vanish', 0, 66.0) - sc.start;
-    const tMach1 = findWordTime('s06-empty-product', 'starting', 0, 73.0) - sc.start;
+    const tMach1 = findWordTime('s06-empty-product', 'starting', 1, 71.7) - sc.start;
     const tWrap = findWordTime('s06-empty-product', 'seeing', 0, 84.0) - sc.start;
 
     player.add({
