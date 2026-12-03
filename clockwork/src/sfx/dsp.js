@@ -275,48 +275,90 @@ export function createKWeightMeter() {
 }
 
 /**
- * Integrated K-weighted loudness (LUFS) of a stereo buffer.
- * Exact BS.1770 coefficients at 48 kHz; RMS approximation with +0.7 dB headroom
- * correction at other sample rates.
+ * Per-sample K-weighted energy prefix sums for both channels (independently
+ * filtered, per BS.1770). `pre[c][i]` = cumulative energy of channel c over
+ * [0, i). Block energy over [s, s+win) is ((preL[s+win]-preL[s]) +
+ * (preR[s+win]-preR[s])) / win; loudness = -0.691 + 10*log10(energy).
+ */
+function kWeightedPrefixSums(left, right, sr) {
+  const n = Math.min(left.length, right.length);
+  const meterL = createKWeightMeter();
+  const meterR = createKWeightMeter();
+  const preL = new Float64Array(n + 1);
+  const preR = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const yl = meterL.step(left[i]);
+    const yr = meterR.step(right[i]);
+    preL[i + 1] = preL[i] + yl * yl;
+    preR[i + 1] = preR[i] + yr * yr;
+  }
+  return { preL, preR, n };
+}
+
+const lufsOfEnergy = (e) => -0.691 + 10 * Math.log10(e + 1e-12);
+
+/**
+ * Gated block loudnesses: sliding `winSec`/`hopSec` windows, absolute gate at
+ * -70 LUFS, then relative gate at (ungated mean - relGateLu) per BS.1770-4.
+ */
+function gatedBlockLoudness(pre, sr, winSec, hopSec, relGateLu) {
+  const { preL, preR, n } = pre;
+  const win = Math.max(16, Math.round(winSec * sr));
+  const hop = Math.max(4, Math.round(hopSec * sr));
+  if (n < win) {
+    const e = (preL[n] + preR[n]) / Math.max(1, n);
+    const l = lufsOfEnergy(e);
+    return l > -70 ? [l] : [];
+  }
+  const energies = [];
+  for (let s = 0; s + win <= n; s += hop) {
+    energies.push(((preL[s + win] - preL[s]) + (preR[s + win] - preR[s])) / win);
+  }
+  const absGated = energies.filter((e) => lufsOfEnergy(e) > -70);
+  if (!absGated.length) return [];
+  const meanE = absGated.reduce((a, b) => a + b, 0) / absGated.length;
+  const relGate = lufsOfEnergy(meanE) - relGateLu;
+  return absGated.filter((e) => lufsOfEnergy(e) > relGate).map(lufsOfEnergy);
+}
+
+/**
+ * Integrated K-weighted loudness (LUFS) of a stereo buffer per BS.1770-4:
+ * channels K-weighted independently, energies summed, 400 ms blocks with 75%
+ * overlap, absolute gate -70 LUFS then relative gate -10 LU. Exact coefficients
+ * at 48 kHz; summed-channel RMS approximation at other sample rates.
  */
 export function measureIntegratedLufs(left, right, sr = DEFAULT_SR) {
   const n = Math.min(left.length, right.length);
   if (n <= 0) return -240;
   if (sr !== DEFAULT_SR) {
     let sumSq = 0;
-    for (let i = 0; i < n; i++) {
-      const m = 0.5 * (left[i] + right[i]);
-      sumSq += m * m;
-    }
-    return 10 * Math.log10(sumSq / n + 1e-12) + 0.7;
+    for (let i = 0; i < n; i++) sumSq += left[i] * left[i] + right[i] * right[i];
+    return -0.691 + 10 * Math.log10(sumSq / n + 1e-12) + 0.7;
   }
-  const meter = createKWeightMeter();
-  for (let i = 0; i < n; i++) meter.step(0.5 * (left[i] + right[i]));
-  return meter.integratedLufs();
+  const blocks = gatedBlockLoudness(kWeightedPrefixSums(left, right, sr), sr, 0.4, 0.1, 10);
+  if (!blocks.length) return -240;
+  const meanE = blocks.reduce((a, l) => a + Math.pow(10, (l + 0.691) / 10), 0) / blocks.length;
+  return lufsOfEnergy(meanE);
 }
 
 /**
- * Loudness Range (LRA, in LU) per BS.1770-4 Annex 1: momentary loudness computed
- * over 400 ms blocks with 75% overlap, absolute-gated at -70 LUFS, then the
- * 10th-to-95th percentile spread of the block loudness distribution.
- * Broadcast mixes targeting YouTube/education content typically sit at 2-6 LU.
+ * Loudness Range (LRA, in LU) per EBU Tech 3342: sliding 3 s blocks (1 s hop),
+ * absolute gate -70 LUFS then relative gate -20 LU, spread between the 10th and
+ * 95th percentiles of the block loudness distribution. Falls back to 400 ms
+ * momentary blocks for material shorter than 3 s. Broadcast mixes targeting
+ * YouTube/education content typically sit at 2-6 LU.
  */
 export function measureLoudnessRange(left, right, sr = DEFAULT_SR) {
   const n = Math.min(left.length, right.length);
   if (n <= 0) return 0;
-  const win = Math.max(16, Math.round(0.4 * sr));
-  const hop = Math.max(4, Math.round(0.1 * sr));
-  if (n < win) {
+  if (sr !== DEFAULT_SR) {
     const lufs = measureIntegratedLufs(left, right, sr);
     return lufs <= -70 ? 0 : 0.5;
   }
-  const blocks = [];
-  for (let start = 0; start + win <= n; start += hop) {
-    const meter = createKWeightMeter();
-    for (let i = start; i < start + win; i++) meter.step(0.5 * (left[i] + right[i]));
-    const mLufs = -0.691 + 10 * Math.log10(meter.meanSquare() + 1e-12);
-    if (mLufs > -70) blocks.push(mLufs);
-  }
+  const pre = kWeightedPrefixSums(left, right, sr);
+  const winSec = n >= 3 * sr ? 3.0 : Math.max(0.4, n / sr);
+  const hopSec = n >= 3 * sr ? 1.0 : Math.min(0.1, winSec / 4);
+  const blocks = gatedBlockLoudness(pre, sr, winSec, hopSec, 20);
   if (blocks.length < 2) return 0;
   blocks.sort((a, b) => a - b);
   const pct = (p) => {
@@ -567,22 +609,37 @@ export function masterToLufs(
   }
 
   // Inter-sample true peaks overshoot the sample ceiling; limit with margin.
-  const limitCeilingDb = ceilingDb - 0.35;
+  const limitCeilingDb = ceilingDb - 0.5;
   let appliedGainDb = 0;
   for (let iter = 0; iter < 8; iter++) {
     const measured = measureIntegratedLufs(curL, curR, sr);
+    const tp = measureTruePeak(curL, curR, sr);
     let deltaDb = targetLufs - measured;
     deltaDb = clamp(deltaDb, -60, maxGainDb - appliedGainDb);
-    if (Math.abs(deltaDb) < 0.08) break;
-    const g = Math.pow(10, deltaDb / 20);
-    for (let i = 0; i < n; i++) {
-      curL[i] *= g;
-      curR[i] *= g;
+    // Convergence requires BOTH loudness on target AND true-peak compliance.
+    if (Math.abs(deltaDb) < 0.08 && tp <= ceilingDb - 0.05) break;
+    if (Math.abs(deltaDb) >= 0.08) {
+      const g = Math.pow(10, deltaDb / 20);
+      for (let i = 0; i < n; i++) {
+        curL[i] *= g;
+        curR[i] *= g;
+      }
+      appliedGainDb += deltaDb;
     }
-    appliedGainDb += deltaDb;
     const limited = applyLookaheadLimiter(curL, curR, sr, { ceilingDb: limitCeilingDb });
     curL = Float64Array.from(limited.left);
     curR = Float64Array.from(limited.right);
+  }
+
+  // Final safety: if the reconstructed true peak still exceeds the requested
+  // ceiling (polyphase reality vs cubic estimate), apply a static trim.
+  const tpFinal = measureTruePeak(curL, curR, sr);
+  if (tpFinal > ceilingDb - 0.05) {
+    const trim = Math.pow(10, (ceilingDb - 0.05 - tpFinal) / 20);
+    for (let i = 0; i < n; i++) {
+      curL[i] *= trim;
+      curR[i] *= trim;
+    }
   }
 
   const outL = new Float32Array(n);

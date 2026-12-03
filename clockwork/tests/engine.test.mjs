@@ -18,7 +18,7 @@ import { POSE_LIBRARY, blendPoses, evalPose } from '../src/stickman/poses.js';
 import { getSocketTransform } from '../src/stickman/props.js';
 import { applyHitStop } from '../src/stickman/vfx.js';
 import { createStickmanTrack } from '../src/stickman/animator.js';
-import { createMorph, morphPoints, resamplePolyline, alignRing } from '../src/mobject/Morph.js';
+import { createMorph, morphPoints, resamplePolyline, alignRing, drawMorph } from '../src/mobject/Morph.js';
 import { drawOdometer } from '../src/effects/text.js';
 import { AudioLayer, sfx } from '../src/layers/AudioLayer.js';
 import { renderSound } from '../src/sfx/SoundBank.js';
@@ -536,6 +536,45 @@ describe('Morph — shape transformation', () => {
       prev = cur;
     }
     assert.ok(maxJump < 0.25, `vertex jump ${maxJump} per 2% step too large`);
+  });
+
+  it('drawMorph treats raw point arrays as shapes (not precomputed morphs)', () => {
+    // Regression: arrays have a native .at() method — must not be mistaken for
+    // a createMorph result.
+    const path = [];
+    const ctx = {
+      globalAlpha: 1,
+      save() {}, restore() {},
+      beginPath() {},
+      moveTo(x, y) { path.push(['m', x, y]); },
+      lineTo(x, y) { path.push(['l', x, y]); },
+      closePath() { path.push(['z']); },
+      stroke() {}, fill() {},
+      strokeStyle: '', fillStyle: '', lineWidth: 1, lineCap: '', lineJoin: '', shadowColor: '', shadowBlur: 0,
+    };
+    drawMorph(ctx, square, circle, 0.5, { samples: 32 });
+    const moveCount = path.filter((p) => p[0] === 'm').length;
+    const lineCount = path.filter((p) => p[0] === 'l').length;
+    assert.equal(moveCount, 1, 'exactly one moveTo for the shape start');
+    assert.ok(lineCount >= 30, `expected ~31 lineTo for 32-sample shape, got ${lineCount}`);
+    // midpoint of square-corner (-1,-1)->circle(-0.7,-0.7) lies between the two shapes
+    const first = path[0];
+    assert.ok(Math.abs(first[1]) <= 1.05 && Math.abs(first[2]) <= 1.05);
+  });
+});
+
+describe('AudioLayer anti-repetition lifecycle', () => {
+  it('clear() resets variation counters so rebuilt scenes reuse deterministic seeds', () => {
+    const layer = new AudioLayer();
+    const c1 = layer.addCue('pop', 0.1);
+    const c2 = layer.addCue('pop', 0.2);
+    assert.equal(c1.seed, 1);
+    assert.equal(c2.seed, 2);
+    layer.clear();
+    const c3 = layer.addCue('pop', 0.1);
+    const c4 = layer.addCue('pop', 0.2);
+    assert.equal(c3.seed, 1, 'seeds restart after clear()');
+    assert.equal(c4.seed, 2);
   });
 });
 

@@ -8,7 +8,7 @@ import { blendAudioTracks, mixTimeline, mixVoiceoverMaster, readWavFile, writeMi
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const CHROME_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME_PATH = process.env.CHROME_PATH || '/home/ubuntu/.local/bin/google-chrome'; // TEMP TEST PATCH (revert)
 
 function parseArgs(argv) {
   const opts = {

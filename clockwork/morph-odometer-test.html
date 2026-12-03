@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Morph + Odometer functional test (TEMP)</title>
+  <style>
+    body { margin: 0; background: #0b0d11; color: #f1f5f9; font-family: system-ui, sans-serif; padding: 18px 24px; }
+    h1 { font-size: 17px; color: #e5c07b; margin: 0 0 4px; }
+    h2 { font-size: 13px; color: #94a3b8; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+    .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+    .cell { background: #13161e; border: 1px solid #252b38; border-radius: 10px; padding: 8px; text-align: center; }
+    .cell .lbl { font: 600 12px ui-monospace, monospace; color: #7aa2f7; margin-top: 6px; }
+    canvas { display: block; }
+    #results { margin-top: 18px; background: #13161e; border: 1px solid #252b38; border-radius: 10px; padding: 12px 16px; font: 13px ui-monospace, monospace; }
+    .pass { color: #52b788; } .fail { color: #e06c75; }
+  </style>
+</head>
+<body>
+  <h1>drawMorph (mobject/Morph.js) + drawOdometer (effects/text.js) — functional check</h1>
+  <div class="hint" style="font-size:12px;color:#94a3b8">Imported from <code>src/index.js</code> public exports, drawn on Canvas 2D.</div>
+
+  <h2>Morph: square &rarr; circle (closed ring, arc-length resampled)</h2>
+  <div class="row" id="morph-row-1"></div>
+
+  <h2>Morph: triangle &rarr; pentagram star (different vertex counts/order)</h2>
+  <div class="row" id="morph-row-2"></div>
+
+  <h2>drawOdometer — rolling digit wheels</h2>
+  <div class="row" id="odo-row"></div>
+
+  <div id="results"></div>
+
+  <script type="module">
+    import { createMorph, morphPoints, drawMorph, drawOdometer, resamplePolyline, alignRing } from './src/index.js';
+
+    const results = [];
+    const check = (name, ok, detail = '') => {
+      results.push({ name, ok, detail });
+    };
+
+    // ---------- Morph rows ----------
+    const square = [[-1,-1],[1,-1],[1,1],[-1,1]];
+    const circle = Array.from({length: 96}, (_,i) => {
+      const a = -Math.PI/2 + (i/96)*Math.PI*2;
+      return [Math.cos(a), Math.sin(a)];
+    });
+    const tri = [[0,-1],[0.866,0.5],[-0.866,0.5]];
+    const star = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 1 : 0.42;
+      const a = -Math.PI/2 + (i/10)*Math.PI*2;
+      star.push([r*Math.cos(a), r*Math.sin(a)]);
+    }
+
+    function makeCell(row, label, w=200, h=200) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cell.appendChild(cv);
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl'; lbl.textContent = label;
+      cell.appendChild(lbl);
+      document.getElementById(row).appendChild(cell);
+      return cv.getContext('2d');
+    }
+
+    const scalePts = (pts, cx, cy, s) => pts.map(p => ({ x: cx + p[0]*s, y: cy + p[1]*s }));
+
+    const ts = [0, 0.25, 0.5, 0.75, 1];
+    const morph1 = createMorph(scalePts(square,100,100,70), scalePts(circle,100,100,78));
+    for (const t of ts) {
+      const ctx = makeCell('morph-row-1', `t=${t.toFixed(2)}`);
+      drawMorph(ctx, morph1, null, t, { stroke: '#7aa2f7', lineWidth: 3, fill: 'rgba(122,162,247,0.12)', glow: true });
+    }
+    const morph2 = createMorph(scalePts(tri,100,100,80), scalePts(star,100,100,80));
+    for (const t of ts) {
+      const ctx = makeCell('morph-row-2', `t=${t.toFixed(2)}`);
+      drawMorph(ctx, morph2, null, t, { stroke: '#e5c07b', lineWidth: 3, fill: 'rgba(229,192,123,0.10)', glow: true });
+    }
+
+    // ---------- Odometer row ----------
+    const odoCases = [
+      { label: 'value=42 (integer)', value: 42, opts: { size: 44, color: '#f2f2f2' } },
+      { label: 'value=9.96 mid-cascade', value: 9.96, opts: { size: 44, decimals: 2, minDigits: 2, color: '#7aa2f7', glow: true } },
+      { label: 'value=1234.56 decimals=2', value: 1234.56, opts: { size: 40, decimals: 2, comma: true, color: '#52b788' } },
+      { label: 'value=1234567 comma prefix$', value: 1234567, opts: { size: 36, comma: true, prefix: '$', color: '#e5c07b' } },
+      { label: 'value=-3.25 suffix"π"', value: -3.25, opts: { size: 44, decimals: 2, suffix: ' π', color: '#e06c75' } },
+    ];
+    const widths = [];
+    for (const c of odoCases) {
+      const ctx = makeCell('odo-row', c.label, 360, 90);
+      const w = drawOdometer(ctx, c.value, 180, 45, { ...c.opts, align: 'center' });
+      widths.push(w);
+    }
+
+    // ---------- Programmatic assertions ----------
+    const epsEq = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+    // 1) morph endpoints reproduce source/target shapes (ring-aligned)
+    const m = createMorph(square, circle);
+    const p0 = m.at(0), p1 = m.at(1);
+    const r0 = resamplePolyline(square, m.samples, { closed: true });
+    const r1raw = resamplePolyline(circle, m.samples, { closed: true });
+    const r1 = alignRing(r0, r1raw);
+    let endOk = true;
+    for (let i = 0; i < m.samples; i++) {
+      if (!epsEq(p0[i].x, r0[i].x, 1e-9) || !epsEq(p0[i].y, r0[i].y, 1e-9)) endOk = false;
+      if (!epsEq(p1[i].x, r1[i].x, 1e-9) || !epsEq(p1[i].y, r1[i].y, 1e-9)) endOk = false;
+    }
+    check('createMorph endpoints: at(0)=resampled source, at(1)=aligned target', endOk);
+
+    // 2) determinism: two independent runs identical
+    const m2 = createMorph(square, circle);
+    const a1 = m.at(0.37), a2 = m2.at(0.37);
+    let detOk = true;
+    for (let i = 0; i < a1.length; i++) if (!epsEq(a1[i].x, a2[i].x, 1e-12) || !epsEq(a1[i].y, a2[i].y, 1e-12)) detOk = false;
+    check('morph evaluation is deterministic across instances', detOk);
+
+    // 3) midpoint is genuinely hybrid: max radius strictly between circle (1.0) and square corner (1.414),
+    //    and the shape differs measurably from both endpoints
+    const mid = m.at(0.5);
+    let minR = Infinity, maxR = 0;
+    for (const p of mid) { const r = Math.hypot(p.x, p.y); minR = Math.min(minR, r); maxR = Math.max(maxR, r); }
+    let dEnd0 = 0, dEnd1 = 0;
+    for (let i = 0; i < m.samples; i++) {
+      dEnd0 += Math.hypot(mid[i].x - p0[i].x, mid[i].y - p0[i].y);
+      dEnd1 += Math.hypot(mid[i].x - p1[i].x, mid[i].y - p1[i].y);
+    }
+    check('t=0.5 hybrid: maxR strictly between circle(1) and square corner(1.414), differs from both endpoints',
+      maxR > 1.05 && maxR < 1.40 && dEnd0 > 1 && dEnd1 > 1, `minR=${minR.toFixed(3)} maxR=${maxR.toFixed(3)}`);
+
+    // 4) morphPoints one-shot matches createMorph
+    const one = morphPoints(tri, star, 0.5);
+    const pre = createMorph(tri, star).at(0.5);
+    let oneOk = one.length === pre.length;
+    for (let i = 0; i < one.length && oneOk; i++) if (!epsEq(one[i].x, pre[i].x, 1e-9)) oneOk = false;
+    check('morphPoints one-shot matches precomputed createMorph', oneOk);
+
+    // 5) open polyline morph works (closed=false)
+    const open = createMorph([[0,0],[1,0],[2,0]], [[0,0],[1,1],[2,0]], { closed: false, samples: 32 });
+    const omid = open.at(0.5);
+    check('open polyline morph (closed=false) bends upward at midpoint', omid[16].y > 0.3, `midY=${omid[16].y.toFixed(3)}`);
+
+    // 6) drawOdometer returns positive widths and they scale with digit count
+    check('drawOdometer returns positive rendered width for all cases', widths.every(w => w > 0), widths.map(w=>w.toFixed(0)).join(', '));
+    check('comma/prefix case wider than plain 2-digit case', widths[3] > widths[0]);
+
+    // 7) drawOdometer handles degenerate input (NaN -> 0, no crash)
+    const tmp = document.createElement('canvas').getContext('2d');
+    let nanOk = true;
+    try { const w = drawOdometer(tmp, NaN, 0, 0); nanOk = w > 0; } catch { nanOk = false; }
+    check('drawOdometer(NaN) degrades to 0 without throwing', nanOk);
+
+    // 8) drawMorph(alpha=0) is a silent no-op; createMorph rejects empty input with a descriptive error (documented contract)
+    let noopOk = true;
+    try { drawMorph(tmp, m, null, 0.5, { alpha: 0 }); drawMorph(tmp, m, null, 0.5, { alpha: 0, fill: '#fff' }); } catch { noopOk = false; }
+    check('drawMorph alpha=0 no-op does not throw', noopOk);
+    let throwOk = false;
+    try { createMorph([], circle); } catch (e) { throwOk = /empty fromPts/.test(e.message); }
+    check('createMorph throws descriptive error on empty fromPts', throwOk);
+
+    const el = document.getElementById('results');
+    el.innerHTML = '<b>Assertions:</b><br>' + results.map(r =>
+      `<span class="${r.ok ? 'pass' : 'fail'}">${r.ok ? 'PASS' : 'FAIL'}</span> — ${r.name}${r.detail ? ` <span style="color:#94a3b8">(${r.detail})</span>` : ''}`
+    ).join('<br>');
+    const fails = results.filter(r => !r.ok).length;
+    el.innerHTML += `<br><br><b class="${fails ? 'fail' : 'pass'}">${results.length - fails}/${results.length} passed</b>`;
+    window.__testResults = results;
+  </script>
+</body>
+</html>

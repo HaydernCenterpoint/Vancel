@@ -150,7 +150,7 @@ export function drawMorph(ctx, morphOrPts, toPts, progress, opts = {}) {
   if (alpha <= 0) return;
 
   const pts =
-    morphOrPts && typeof morphOrPts.at === 'function'
+    morphOrPts && !Array.isArray(morphOrPts) && typeof morphOrPts.at === 'function'
       ? morphOrPts.at(p)
       : morphPoints(morphOrPts, toPts, p, { samples: opts.samples ?? 160, closed: opts.closed ?? true });
   if (!pts.length) return;

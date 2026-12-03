@@ -101,6 +101,9 @@ export class AudioLayer {
     this.geoCues.length = 0;
     this._triggered.clear();
     this._lastT = -1;
+    // Reset anti-repetition rotation so rebuilding the same scene reproduces the
+    // same seeds and reuses cached renders instead of accumulating new takes.
+    this._variationCounters.clear();
   }
 
   /**
